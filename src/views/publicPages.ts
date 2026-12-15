@@ -37,8 +37,13 @@ function allLocations(): string[] {
   return Array.from(set).sort();
 }
 
+let homeDestRegion = 'all';
+
 export function renderHomePage(): string {
-  const featuredDests = appState.destinations.slice(0, 4);
+  const regions = ['all', ...Array.from(new Set(appState.destinations.map((d) => d.region)))];
+  const filteredDests = appState.destinations
+    .filter((d) => homeDestRegion === 'all' || d.region === homeDestRegion)
+    .slice(0, 4);
   const featuredHomes = appState.homestays.slice(0, 3);
   const featuredGuides = appState.guides.slice(0, 3);
   const featuredExps = appState.experiences.slice(0, 4);
@@ -47,100 +52,298 @@ export function renderHomePage(): string {
     .filter((d): d is NonNullable<typeof d> => Boolean(d));
 
   return `
-    <!-- Full-bleed Hero -->
-    <section class="relative overflow-hidden bg-[#122B1B] text-white">
-      <img
-        src="${PORTAL_IMAGES.hero}"
-        alt="Lush highland tea terraces and cedar homestays at golden hour"
-        class="absolute inset-0 w-full h-full object-cover opacity-55"
-      />
-      <div class="absolute inset-0 bg-gradient-to-t from-[#0D2114]/92 via-[#0D2114]/55 to-[#0D2114]/35"></div>
-      <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28">
+    <!-- Full-bleed Editorial Hero -->
+    <section class="relative overflow-hidden bg-[#102618] text-white">
+      <div class="absolute inset-0 bg-gradient-to-br from-[#163824] to-[#0D2114]">
+        <img
+          src="${PORTAL_IMAGES.hero}"
+          alt="Lush highland tea terraces and cedar homestays at golden hour"
+          referrerpolicy="no-referrer"
+          class="w-full h-full object-cover opacity-60"
+        />
+      </div>
+      <div class="absolute inset-0 bg-gradient-to-t from-[#0C1F13]/92 via-[#0C1F13]/55 to-[#0C1F13]/30"></div>
+
+      <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-16 lg:pt-28 lg:pb-24">
         <div class="max-w-3xl">
-          <p class="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-200">
-            Community-First Local Tourism Network
+          <p class="text-sm font-medium text-emerald-200 tracking-wide">
+            Community Tourism Network · Wayanad, Munnar, Coorg &amp; Nilgiris
           </p>
-          <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight leading-[1.08] mt-3">
-            Discover Authentic Places, Local Hosts &amp; Living Heritage
+          <h1 class="font-display headline-balance text-[clamp(2.35rem,4.6vw,3.85rem)] font-semibold tracking-tight leading-[1.07] mt-3">
+            Travel Deeply with Local Hosts, Naturalists &amp; Village Artisans
           </h1>
           <p class="mt-5 text-base sm:text-lg text-emerald-50/90 max-w-2xl leading-relaxed">
-            Connect directly with family-run eco-homestays, certified local tour guides, village craft workshops, and nature sanctuaries—all bookable on one transparent platform.
+            Discover family-run eco-homestays, certified regional tour guides, and living craft workshops—planned and booked directly with the communities who steward these landscapes.
           </p>
 
-          <!-- Unified Search Bar -->
-          <form id="home-search-form" class="mt-8 bg-white rounded-2xl p-2 shadow-xl flex flex-col sm:flex-row gap-2 text-[#1A241E]">
+          <!-- Multi-Field Unified Search Bar -->
+          <form
+            id="home-search-form"
+            class="mt-8 bg-white rounded-2xl p-2 shadow-2xl grid grid-cols-1 md:grid-cols-12 gap-2 text-[#1A241E]"
+          >
             <input
               id="home-search-input"
               type="text"
-              placeholder="Search destinations, timber homestays, tour guides, pottery..."
+              aria-label="Search destinations, homestays, tour guides, or workshops"
+              placeholder="Search waterfalls, cedar homestays, birding guides, pottery..."
               value="${escapeHtml(appState.searchFilters.query)}"
-              class="flex-1 px-4 py-3 text-sm rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E5631]/30"
+              class="md:col-span-5 px-4 py-3 text-sm rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E5631]/30"
             />
             <select
-              id="home-search-type"
-              class="px-3 py-3 text-sm rounded-xl bg-[#F4F7F2] border border-stone-200 focus:outline-none"
+              id="home-search-region"
+              aria-label="Filter by region"
+              class="md:col-span-3 px-3.5 py-3 text-sm rounded-xl bg-[#F4F7F2] border border-stone-200 focus:outline-none"
             >
-              <option value="all">All Categories</option>
+              <option value="all">All Regions</option>
+              ${allLocations()
+                .map((loc) => `<option value="${escapeHtml(loc)}">${escapeHtml(loc)}</option>`)
+                .join('')}
+            </select>
+            <select
+              id="home-search-type"
+              aria-label="Filter by listing type"
+              class="md:col-span-2 px-3 py-3 text-sm rounded-xl bg-[#F4F7F2] border border-stone-200 focus:outline-none"
+            >
+              <option value="all">Everything</option>
               <option value="destination">Destinations</option>
               <option value="homestay">Homestays</option>
               <option value="guide">Tour Guides</option>
-              <option value="experience">Cultural &amp; Local Business</option>
+              <option value="experience">Culture</option>
             </select>
             <button
               type="submit"
-              class="px-6 py-3 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm transition-colors"
+              class="md:col-span-2 px-5 py-3 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm transition-colors whitespace-nowrap"
             >
-              Explore Now
+              Search
             </button>
           </form>
 
-          <div class="mt-6 flex flex-wrap items-center gap-3 text-sm">
-            <button data-nav="homestays" class="px-5 py-2.5 rounded-xl bg-[#D97736] hover:bg-[#c36629] text-white font-semibold shadow-sm transition-colors">
-              Book a Homestay
+          <!-- Quick Discovery Prompts & Secondary Actions -->
+          <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-emerald-100/85">
+            <span class="text-emerald-200/75">Popular searches:</span>
+            ${['Waterfall', 'Cedar Homestay', 'Pottery', 'Tea Ridge', 'Spice Feast']
+              .map(
+                (term) =>
+                  `<button type="button" data-quick-search="${term}" class="hover:text-white underline decoration-white/35 underline-offset-4 transition-colors whitespace-nowrap">${term}</button>`
+              )
+              .join('<span aria-hidden="true" class="text-white/30">·</span>')}
+          </div>
+
+          <div class="mt-7 flex flex-wrap items-center gap-4 text-sm">
+            <button data-scroll-to="home-homestays" class="px-5 py-2.5 rounded-xl bg-[#D97736] hover:bg-[#c36629] text-white font-semibold transition-colors whitespace-nowrap">
+              Explore Featured Stays
             </button>
-            <button data-nav="map-explorer" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs text-white font-medium border border-white/20">
-              Interactive Google Map
+            <button data-nav="map-explorer" class="text-emerald-50 hover:text-white font-medium underline decoration-white/40 underline-offset-4 whitespace-nowrap">
+              Open Interactive Map
             </button>
-            <button data-launch-xr class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs text-white font-medium border border-white/20">
-              3D XR Valley Showcase
+            <span aria-hidden="true" class="text-white/30">·</span>
+            <button data-launch-xr class="text-emerald-50 hover:text-white font-medium underline decoration-white/40 underline-offset-4 whitespace-nowrap">
+              Launch 3D Valley Showcase
             </button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Popular Destinations -->
-    <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+    <!-- Smooth In-Page Section Navigator -->
+    <nav aria-label="Homepage sections" class="bg-white border-b border-stone-200/80">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-6 overflow-x-auto">
+        <div class="flex items-center gap-6 text-sm text-stone-600">
+          <button data-scroll-to="home-destinations" class="hover:text-[#1E5631] font-medium transition-colors whitespace-nowrap shrink-0">Popular Destinations</button>
+          <span aria-hidden="true" class="text-stone-300">·</span>
+          <button data-scroll-to="home-homestays" class="hover:text-[#1E5631] font-medium transition-colors whitespace-nowrap shrink-0">Featured Homestays</button>
+          <span aria-hidden="true" class="text-stone-300">·</span>
+          <button data-scroll-to="home-guides" class="hover:text-[#1E5631] font-medium transition-colors whitespace-nowrap shrink-0">Local Tour Guides</button>
+          <span aria-hidden="true" class="text-stone-300">·</span>
+          <button data-scroll-to="home-culture" class="hover:text-[#1E5631] font-medium transition-colors whitespace-nowrap shrink-0">Cultural Experiences</button>
+          <span aria-hidden="true" class="text-stone-300">·</span>
+          <button data-scroll-to="home-packages" class="hover:text-[#1E5631] font-medium transition-colors whitespace-nowrap shrink-0">Packages</button>
+          <span aria-hidden="true" class="text-stone-300">·</span>
+          <button data-scroll-to="home-testimonials" class="hover:text-[#1E5631] font-medium transition-colors whitespace-nowrap shrink-0">Guest Reviews</button>
+        </div>
+        <div class="hidden lg:flex items-center gap-2 text-xs font-mono tabular-nums text-stone-500 whitespace-nowrap shrink-0">
+          <span>${appState.destinations.length} Destinations</span>
+          <span aria-hidden="true">/</span>
+          <span>${appState.homestays.length} Stays</span>
+          <span aria-hidden="true">/</span>
+          <span>${appState.guides.length} Certified Guides</span>
+        </div>
+      </div>
+    </nav>
+
+    <!-- 01. Popular Local Destinations (Asymmetric Editorial Showcase) -->
+    <section id="home-destinations" class="scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#6B4F3B]">Explore Regions</p>
-          <h2 class="font-display text-3xl font-semibold text-[#1A241E] mt-1">Popular Local Destinations</h2>
+          <p class="text-sm font-medium text-[#6B4F3B]">01. Popular Destinations</p>
+          <h2 class="font-display headline-balance text-3xl sm:text-4xl font-semibold text-[#1A241E] mt-1">
+            Sanctuaries, Ridges &amp; Living Villages
+          </h2>
         </div>
-        <button data-nav="destinations" class="text-sm font-semibold text-[#1E5631] hover:underline">
-          View all destinations &rarr;
+        <button data-nav="destinations" class="text-sm font-semibold text-[#1E5631] hover:underline whitespace-nowrap shrink-0">
+          Browse all destinations &rarr;
         </button>
       </div>
 
-      <div class="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        ${featuredDests
+      <!-- Interactive Region Segmented Filter -->
+      <div class="mt-6 flex flex-wrap items-center gap-1.5 p-1 bg-stone-200/60 rounded-xl w-fit">
+        ${regions
           .map(
-            (d) => `
-            <article class="card-lift bg-white rounded-2xl border border-stone-200/80 overflow-hidden flex flex-col">
-              <div class="relative aspect-[4/3] overflow-hidden cursor-pointer" data-open-dest="${escapeHtml(d.id)}">
-                <img src="${d.imageUrl}" alt="${escapeHtml(d.name)}" class="w-full h-full object-cover" />
+            (reg) => `
+          <button
+            type="button"
+            data-home-region="${escapeHtml(reg)}"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              homeDestRegion === reg
+                ? 'bg-white text-[#1A241E] shadow-xs'
+                : 'text-stone-600 hover:text-[#1A241E]'
+            }"
+          >
+            ${reg === 'all' ? 'All Regions' : escapeHtml(reg)}
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+
+      <div class="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        ${filteredDests
+          .map((d, idx) => {
+            const isLead = idx === 0 && filteredDests.length >= 3;
+            return `
+            <article class="card-lift bg-white rounded-2xl border border-stone-200/90 overflow-hidden flex flex-col ${
+              isLead ? 'md:col-span-2' : ''
+            }">
+              <div class="relative ${isLead ? 'aspect-[16/9]' : 'aspect-[4/3]'} bg-stone-100 overflow-hidden cursor-pointer" data-open-dest="${escapeHtml(d.id)}">
+                <img src="${d.imageUrl}" alt="${escapeHtml(d.name)}" referrerpolicy="no-referrer" class="card-img-zoom w-full h-full object-cover" />
               </div>
               <div class="p-5 flex-1 flex flex-col">
-                <div class="flex items-center justify-between text-xs text-[#6B4F3B] font-medium">
-                  <span>${escapeHtml(d.region)}</span>
-                  <span class="font-mono text-[#1E5631]">★ ${d.rating.toFixed(1)}</span>
+                <div class="flex items-center gap-2 text-xs text-stone-500">
+                  <span class="font-medium text-[#6B4F3B]">${escapeHtml(d.region)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>${escapeHtml(d.category)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span class="font-mono tabular-nums text-[#1E5631] font-semibold">★ ${d.rating.toFixed(1)}</span>
                 </div>
-                <h3 class="font-display text-lg font-semibold mt-1.5 text-[#1A241E] cursor-pointer hover:text-[#1E5631]" data-open-dest="${escapeHtml(d.id)}">
+                <h3 class="font-display ${isLead ? 'text-2xl' : 'text-lg'} font-semibold mt-1.5 text-[#1A241E] cursor-pointer hover:text-[#1E5631] transition-colors" data-open-dest="${escapeHtml(d.id)}">
                   ${escapeHtml(d.name)}
                 </h3>
-                <p class="text-sm text-stone-600 mt-2 line-clamp-2 flex-1">${escapeHtml(d.description)}</p>
-                <div class="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between text-xs">
-                  <span class="text-stone-500">${d.entryFee > 0 ? `Entry ${formatCurrency(d.entryFee)}` : 'Free Community Entry'}</span>
-                  <button data-open-dest="${escapeHtml(d.id)}" class="font-semibold text-[#1E5631] hover:underline">Details &rarr;</button>
+                <p class="text-sm text-stone-600 mt-2 ${isLead ? 'line-clamp-3' : 'line-clamp-2'} flex-1 leading-relaxed">${escapeHtml(d.description)}</p>
+                <div class="mt-4 pt-3.5 border-t border-stone-100 flex items-center justify-between text-xs">
+                  <span class="text-stone-500 font-mono tabular-nums">${d.entryFee > 0 ? `Entry ${formatCurrency(d.entryFee)}` : 'Free Community Entry'}</span>
+                  <button data-open-dest="${escapeHtml(d.id)}" class="font-semibold text-[#1E5631] hover:underline whitespace-nowrap">Explore Details &rarr;</button>
+                </div>
+              </div>
+            </article>
+          `;
+          })
+          .join('')}
+      </div>
+    </section>
+
+    <!-- 02. Featured Eco-Homestays -->
+    <section id="home-homestays" class="scroll-mt-20 bg-white border-y border-stone-200/75 py-16 lg:py-20">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p class="text-sm font-medium text-[#6B4F3B]">02. Featured Homestays</p>
+            <h2 class="font-display headline-balance text-3xl sm:text-4xl font-semibold text-[#1A241E] mt-1">
+              Stay with Welcoming Local Families
+            </h2>
+          </div>
+          <button data-nav="homestays" class="text-sm font-semibold text-[#1E5631] hover:underline whitespace-nowrap shrink-0">
+            Browse all homestays &rarr;
+          </button>
+        </div>
+
+        <div class="mt-9 grid grid-cols-1 md:grid-cols-3 gap-7">
+          ${featuredHomes
+            .map((h) => {
+              const saved = Boolean(isWishlisted(h.id));
+              return `
+              <article class="card-lift bg-[#F8FAF7] rounded-2xl border border-stone-200 overflow-hidden flex flex-col">
+                <div class="aspect-[4/3] bg-stone-100 overflow-hidden cursor-pointer" data-open-homestay="${escapeHtml(h.id)}">
+                  <img src="${h.imageUrl}" alt="${escapeHtml(h.name)}" referrerpolicy="no-referrer" class="card-img-zoom w-full h-full object-cover" />
+                </div>
+                <div class="p-5 flex-1 flex flex-col">
+                  <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
+                    <span class="truncate">${escapeHtml(h.location)} · Up to ${h.guestCapacity} guests</span>
+                    <span class="font-mono tabular-nums font-semibold text-[#1E5631] shrink-0">★ ${h.rating.toFixed(1)}</span>
+                  </div>
+                  <h3 class="font-display text-xl font-semibold mt-1.5 text-[#1A241E] cursor-pointer hover:text-[#1E5631] transition-colors" data-open-homestay="${escapeHtml(h.id)}">
+                    ${escapeHtml(h.name)}
+                  </h3>
+                  <p class="text-sm text-stone-600 mt-2 line-clamp-2 flex-1 leading-relaxed">${escapeHtml(h.description)}</p>
+                  <div class="mt-3 text-xs text-stone-500 truncate">
+                    ${escapeHtml(h.facilities.slice(0, 3).join(' · '))}
+                  </div>
+                  <div class="mt-5 pt-4 border-t border-stone-200/80 flex items-center justify-between gap-2">
+                    <div>
+                      <span class="font-mono tabular-nums text-lg font-semibold text-[#1A241E]">${formatCurrency(h.pricePerNight)}</span>
+                      <span class="text-xs text-stone-500"> / night</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button data-toggle-wish-home="${escapeHtml(h.id)}" class="px-3 py-2 rounded-xl border border-stone-300 bg-white hover:border-[#1E5631] text-xs font-semibold text-stone-700 whitespace-nowrap">
+                        ${saved ? 'Saved' : 'Save'}
+                      </button>
+                      <button data-book-homestay="${escapeHtml(h.id)}" class="px-4 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-xs font-semibold whitespace-nowrap">
+                        Book Stay
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            `;
+            })
+            .join('')}
+        </div>
+      </div>
+    </section>
+
+    <!-- 03. Local Tour Guides -->
+    <section id="home-guides" class="scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="text-sm font-medium text-[#6B4F3B]">03. Local Tour Guides</p>
+          <h2 class="font-display headline-balance text-3xl sm:text-4xl font-semibold text-[#1A241E] mt-1">
+            Walk the Trails with Certified Storytellers
+          </h2>
+        </div>
+        <button data-nav="guides" class="text-sm font-semibold text-[#1E5631] hover:underline whitespace-nowrap shrink-0">
+          Meet all tour guides &rarr;
+        </button>
+      </div>
+
+      <div class="mt-9 grid grid-cols-1 md:grid-cols-3 gap-7">
+        ${featuredGuides
+          .map(
+            (g) => `
+            <article class="card-lift bg-white rounded-2xl border border-stone-200 overflow-hidden flex flex-col">
+              <div class="aspect-[4/3] bg-stone-100 overflow-hidden cursor-pointer" data-open-guide="${escapeHtml(g.id)}">
+                <img src="${g.imageUrl}" alt="${escapeHtml(g.name)}" referrerpolicy="no-referrer" class="card-img-zoom w-full h-full object-cover" />
+              </div>
+              <div class="p-5 flex-1 flex flex-col">
+                <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
+                  <span>${escapeHtml(g.location)} · ${g.experienceYears} yrs exp</span>
+                  <span class="font-mono tabular-nums font-semibold text-[#1E5631]">★ ${g.rating.toFixed(1)} (${g.reviewCount})</span>
+                </div>
+                <h3 class="font-display text-xl font-semibold mt-1.5 text-[#1A241E] cursor-pointer hover:text-[#1E5631] transition-colors" data-open-guide="${escapeHtml(g.id)}">
+                  ${escapeHtml(g.name)}
+                </h3>
+                <p class="text-sm text-stone-600 mt-2 line-clamp-2 flex-1 leading-relaxed">${escapeHtml(g.bio)}</p>
+                <div class="mt-3 text-xs text-stone-500">
+                  Languages: ${escapeHtml(g.languages.join(', '))}
+                </div>
+                <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between gap-2">
+                  <span class="font-mono tabular-nums font-semibold text-base text-[#1A241E]">${formatCurrency(g.pricePerTour)} <span class="font-sans text-xs font-normal text-stone-500">/ tour</span></span>
+                  <div class="flex items-center gap-2">
+                    <button data-open-guide="${escapeHtml(g.id)}" class="px-3.5 py-2 rounded-xl border border-stone-300 hover:bg-stone-50 text-xs font-semibold whitespace-nowrap">
+                      Profile
+                    </button>
+                    <button data-book-guide="${escapeHtml(g.id)}" class="px-4 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-xs font-semibold whitespace-nowrap">
+                      Book Guide
+                    </button>
+                  </div>
                 </div>
               </div>
             </article>
@@ -148,51 +351,38 @@ export function renderHomePage(): string {
           )
           .join('')}
       </div>
-    </section>
 
-    <!-- Featured Homestays -->
-    <section class="bg-white border-y border-stone-200/70 py-16">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <!-- 04. Cultural Experiences & Local Businesses -->
+      <div id="home-culture" class="scroll-mt-20 mt-20 pt-14 border-t border-stone-200/80">
         <div class="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#6B4F3B]">Local Hospitality</p>
-            <h2 class="font-display text-3xl font-semibold text-[#1A241E] mt-1">Featured Eco-Homestays</h2>
+            <p class="text-sm font-medium text-[#6B4F3B]">04. Cultural Experiences &amp; Local Businesses</p>
+            <h2 class="font-display headline-balance text-3xl font-semibold text-[#1A241E] mt-1">
+              Pottery Courtyards, Farm Feasts &amp; Folk Evenings
+            </h2>
           </div>
-          <button data-nav="homestays" class="text-sm font-semibold text-[#1E5631] hover:underline">
-            Browse all homestays &rarr;
+          <button data-nav="experiences" class="text-sm font-semibold text-[#1E5631] hover:underline whitespace-nowrap shrink-0">
+            View all cultural listings &rarr;
           </button>
         </div>
 
-        <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-7">
-          ${featuredHomes
+        <div class="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          ${featuredExps
             .map(
-              (h) => `
-              <article class="card-lift bg-[#F8FAF7] rounded-2xl border border-stone-200 overflow-hidden flex flex-col">
-                <div class="aspect-[4/3] overflow-hidden cursor-pointer" data-open-homestay="${escapeHtml(h.id)}">
-                  <img src="${h.imageUrl}" alt="${escapeHtml(h.name)}" class="w-full h-full object-cover" />
+              (e) => `
+              <article class="card-lift bg-white rounded-2xl border border-stone-200 overflow-hidden flex flex-col">
+                <div class="aspect-[4/3] bg-stone-100 overflow-hidden cursor-pointer" data-open-exp="${escapeHtml(e.id)}">
+                  <img src="${e.imageUrl}" alt="${escapeHtml(e.businessName)}" referrerpolicy="no-referrer" class="card-img-zoom w-full h-full object-cover" />
                 </div>
                 <div class="p-5 flex-1 flex flex-col">
-                  <div class="flex items-center justify-between text-xs text-stone-500">
-                    <span>${escapeHtml(h.location)} • Up to ${h.guestCapacity} guests</span>
-                    <span class="font-mono font-semibold text-[#1E5631]">★ ${h.rating.toFixed(1)}</span>
-                  </div>
-                  <h3 class="font-display text-xl font-semibold mt-1 text-[#1A241E] cursor-pointer hover:text-[#1E5631]" data-open-homestay="${escapeHtml(h.id)}">
-                    ${escapeHtml(h.name)}
+                  <div class="text-xs text-[#6B4F3B] font-medium">${escapeHtml(e.category)} · ${escapeHtml(e.location)}</div>
+                  <h3 class="font-display text-lg font-semibold mt-1 text-[#1A241E] cursor-pointer hover:text-[#1E5631] transition-colors" data-open-exp="${escapeHtml(e.id)}">
+                    ${escapeHtml(e.businessName)}
                   </h3>
-                  <p class="text-sm text-stone-600 mt-2 line-clamp-2 flex-1">${escapeHtml(h.description)}</p>
-                  <div class="mt-5 pt-4 border-t border-stone-200/70 flex items-center justify-between">
-                    <div>
-                      <span class="font-mono text-lg font-semibold text-[#1A241E]">${formatCurrency(h.pricePerNight)}</span>
-                      <span class="text-xs text-stone-500">/ night</span>
-                    </div>
-                    <div class="flex items-center gap-2">
-                      <button data-open-homestay="${escapeHtml(h.id)}" class="px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-semibold hover:bg-white">
-                        View
-                      </button>
-                      <button data-book-homestay="${escapeHtml(h.id)}" class="px-4 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-xs font-semibold">
-                        Book Now
-                      </button>
-                    </div>
+                  <p class="text-sm text-stone-600 mt-2 line-clamp-2 flex-1">${escapeHtml(e.description)}</p>
+                  <div class="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between">
+                    <span class="font-mono tabular-nums text-sm font-semibold text-[#1A241E]">${formatCurrency(e.pricing)}</span>
+                    <button data-open-exp="${escapeHtml(e.id)}" class="text-xs font-semibold text-[#1E5631] hover:underline whitespace-nowrap">Book / Enquire &rarr;</button>
                   </div>
                 </div>
               </article>
@@ -203,96 +393,18 @@ export function renderHomePage(): string {
       </div>
     </section>
 
-    <!-- Local Tour Guides & Cultural Experiences -->
-    <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-      <div class="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#6B4F3B]">Meet The Storytellers</p>
-          <h2 class="font-display text-3xl font-semibold text-[#1A241E] mt-1">Certified Local Tour Guides</h2>
-        </div>
-        <button data-nav="guides" class="text-sm font-semibold text-[#1E5631] hover:underline">
-          Explore all guides &rarr;
-        </button>
-      </div>
-
-      <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-        ${featuredGuides
-          .map(
-            (g) => `
-            <article class="card-lift bg-white rounded-2xl border border-stone-200 p-5 flex flex-col">
-              <div class="flex items-center gap-4">
-                <img src="${g.imageUrl}" alt="${escapeHtml(g.name)}" class="w-16 h-16 rounded-xl object-cover shrink-0 border border-stone-200" />
-                <div>
-                  <h3 class="font-display text-lg font-semibold text-[#1A241E] cursor-pointer hover:text-[#1E5631]" data-open-guide="${escapeHtml(g.id)}">
-                    ${escapeHtml(g.name)}
-                  </h3>
-                  <div class="text-xs text-[#6B4F3B] font-medium">${escapeHtml(g.location)} • ${g.experienceYears} yrs exp</div>
-                  <div class="text-xs text-[#1E5631] font-mono mt-0.5">★ ${g.rating.toFixed(1)} (${g.reviewCount} reviews)</div>
-                </div>
-              </div>
-              <p class="text-sm text-stone-600 mt-4 line-clamp-2 flex-1">${escapeHtml(g.bio)}</p>
-              <div class="mt-3 text-xs text-stone-500">
-                <strong>Languages:</strong> ${escapeHtml(g.languages.join(', '))}
-              </div>
-              <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between">
-                <span class="font-mono font-semibold text-[#1A241E]">${formatCurrency(g.pricePerTour)} <span class="font-sans text-xs font-normal text-stone-500">/ tour</span></span>
-                <button data-open-guide="${escapeHtml(g.id)}" class="px-4 py-2 rounded-xl bg-[#1E5631]/10 hover:bg-[#1E5631] text-[#1E5631] hover:text-white text-xs font-semibold transition-colors">
-                  View Profile
-                </button>
-              </div>
-            </article>
-          `
-          )
-          .join('')}
-      </div>
-
-      <!-- Cultural Experiences & Local Businesses -->
-      <div class="mt-20 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#6B4F3B]">Living Culture &amp; Artisans</p>
-          <h2 class="font-display text-3xl font-semibold text-[#1A241E] mt-1">Cultural Experiences &amp; Local Businesses</h2>
-        </div>
-        <button data-nav="experiences" class="text-sm font-semibold text-[#1E5631] hover:underline">
-          View all businesses &rarr;
-        </button>
-      </div>
-
-      <div class="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        ${featuredExps
-          .map(
-            (e) => `
-            <article class="card-lift bg-white rounded-2xl border border-stone-200 overflow-hidden flex flex-col">
-              <div class="aspect-[4/3] overflow-hidden cursor-pointer" data-open-exp="${escapeHtml(e.id)}">
-                <img src="${e.imageUrl}" alt="${escapeHtml(e.businessName)}" class="w-full h-full object-cover" />
-              </div>
-              <div class="p-5 flex-1 flex flex-col">
-                <span class="text-[11px] uppercase tracking-wider font-semibold text-[#6B4F3B]">${escapeHtml(e.category)}</span>
-                <h3 class="font-display text-lg font-semibold mt-1 text-[#1A241E] cursor-pointer hover:text-[#1E5631]" data-open-exp="${escapeHtml(e.id)}">
-                  ${escapeHtml(e.businessName)}
-                </h3>
-                <p class="text-sm text-stone-600 mt-2 line-clamp-2 flex-1">${escapeHtml(e.description)}</p>
-                <div class="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between">
-                  <span class="font-mono text-sm font-semibold text-[#1A241E]">${formatCurrency(e.pricing)}</span>
-                  <button data-open-exp="${escapeHtml(e.id)}" class="text-xs font-semibold text-[#1E5631] hover:underline">Book / Enquire &rarr;</button>
-                </div>
-              </div>
-            </article>
-          `
-          )
-          .join('')}
-      </div>
-    </section>
-
-    <!-- Featured Tourism Packages & Seasonal Offers -->
-    <section class="bg-[#143D22] text-white py-16">
+    <!-- 05. Curated Tourism Packages & Seasonal Offers -->
+    <section id="home-packages" class="scroll-mt-20 bg-[#143D22] text-white py-16 lg:py-20">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-300">Curated Journeys</p>
-            <h2 class="font-display text-3xl font-semibold mt-1">Featured Tourism Packages &amp; Seasonal Offers</h2>
+            <p class="text-sm font-medium text-emerald-200">05. Curated Journeys</p>
+            <h2 class="font-display headline-balance text-3xl sm:text-4xl font-semibold mt-1">
+              Featured Tourism Packages &amp; Seasonal Offers
+            </h2>
           </div>
           <div class="text-xs text-emerald-200 font-mono">
-            Promo codes: ${SPECIAL_OFFERS.map((o) => o.code).join(' • ')}
+            Test promo codes: ${SPECIAL_OFFERS.map((o) => o.code).join(' · ')}
           </div>
         </div>
 
@@ -300,19 +412,21 @@ export function renderHomePage(): string {
           ${FEATURED_PACKAGES.map(
             (pkg) => `
             <article class="bg-white/8 border border-white/15 rounded-2xl overflow-hidden flex flex-col">
-              <img src="${pkg.imageUrl}" alt="${escapeHtml(pkg.title)}" class="w-full h-44 object-cover" />
+              <div class="h-44 bg-[#0D2114] overflow-hidden">
+                <img src="${pkg.imageUrl}" alt="${escapeHtml(pkg.title)}" referrerpolicy="no-referrer" class="w-full h-full object-cover" />
+              </div>
               <div class="p-5 flex-1 flex flex-col">
-                <div class="text-xs text-emerald-200 font-medium">${escapeHtml(pkg.duration)} • ${escapeHtml(pkg.region)}</div>
+                <div class="text-xs text-emerald-200 font-medium">${escapeHtml(pkg.duration)} · ${escapeHtml(pkg.region)}</div>
                 <h3 class="font-display text-xl font-semibold mt-1">${escapeHtml(pkg.title)}</h3>
                 <ul class="mt-3 space-y-1.5 text-xs text-emerald-50/85 flex-1">
-                  ${pkg.includes.map((inc) => `<li>• ${escapeHtml(inc)}</li>`).join('')}
+                  ${pkg.includes.map((inc) => `<li>· ${escapeHtml(inc)}</li>`).join('')}
                 </ul>
                 <div class="mt-5 pt-4 border-t border-white/15 flex items-center justify-between">
                   <div>
-                    <span class="font-mono text-xl font-semibold">${formatCurrency(pkg.price)}</span>
-                    <span class="font-mono text-xs text-emerald-200/70 line-through ml-1.5">${formatCurrency(pkg.originalPrice)}</span>
+                    <span class="font-mono tabular-nums text-xl font-semibold">${formatCurrency(pkg.price)}</span>
+                    <span class="font-mono tabular-nums text-xs text-emerald-200/70 line-through ml-1.5">${formatCurrency(pkg.originalPrice)}</span>
                   </div>
-                  <button data-book-package="${escapeHtml(pkg.id)}" class="px-4 py-2 rounded-xl bg-[#D97736] hover:bg-[#c5672a] text-white text-xs font-semibold">
+                  <button data-book-package="${escapeHtml(pkg.id)}" class="px-4 py-2 rounded-xl bg-[#D97736] hover:bg-[#c5672a] text-white text-xs font-semibold whitespace-nowrap">
                     Book Package
                   </button>
                 </div>
@@ -322,14 +436,13 @@ export function renderHomePage(): string {
           ).join('')}
         </div>
 
-        <!-- Seasonal Recommendations -->
-        <div class="mt-10 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
           ${SEASONAL_RECOMMENDATIONS.map(
             (s) => `
             <div class="rounded-xl bg-black/20 border border-white/10 p-4">
               <div class="text-xs font-mono text-amber-300">${escapeHtml(s.season)}</div>
               <div class="font-semibold text-sm mt-1">${escapeHtml(s.title)}</div>
-              <p class="text-xs text-emerald-100/80 mt-1">${escapeHtml(s.highlight)}</p>
+              <p class="text-xs text-emerald-100/80 mt-1 leading-relaxed">${escapeHtml(s.highlight)}</p>
             </div>
           `
           ).join('')}
@@ -337,44 +450,60 @@ export function renderHomePage(): string {
       </div>
     </section>
 
-    <!-- Smart Connected Platform Strip -->
-    <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-5">
-        <button data-nav="map-explorer" class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[#1E5631]">Google Maps</div>
-          <h3 class="font-display text-lg font-semibold mt-1">Interactive Map &amp; Routes</h3>
-          <p class="text-xs text-stone-600 mt-1.5">Explore listings on Google Maps, compute real driving routes, and discover nearby places.</p>
-        </button>
-        <button data-nav="ai-studio" class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[#D97736]">Gemini AI</div>
-          <h3 class="font-display text-lg font-semibold mt-1">AI Concierge &amp; Studio</h3>
-          <p class="text-xs text-stone-600 mt-1.5">Live voice &amp; translation, Deep Research, TTS guides, document analyzer, imagery, audio &amp; Genie worlds.</p>
-        </button>
-        <button data-nav="workspace-hub" class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
-          <div class="text-xs font-semibold uppercase tracking-wider text-[#6B4F3B]">Google Workspace</div>
-          <h3 class="font-display text-lg font-semibold mt-1">Calendar, Docs &amp; Sheets</h3>
-          <p class="text-xs text-stone-600 mt-1.5">Sync trip bookings to Calendar, export itineraries to Docs, log expenses in Sheets, or start a Meet call.</p>
-        </button>
-        <button data-launch-xr class="text-left card-lift bg-[#1E5631] text-white rounded-2xl p-5">
-          <div class="text-xs font-semibold uppercase tracking-wider text-emerald-200">WebXR &amp; 3D</div>
-          <h3 class="font-display text-lg font-semibold mt-1">3D Valley Explorer Game</h3>
-          <p class="text-xs text-emerald-100/85 mt-1.5">Step into our interactive 3D Highland Valley diorama and collect 6 local heritage relics.</p>
-        </button>
+    <!-- 06. Customer Testimonials & Verified Proof -->
+    <section id="home-testimonials" class="scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
+      <div class="flex flex-wrap items-end justify-between gap-6">
+        <div>
+          <p class="text-sm font-medium text-[#6B4F3B]">06. Traveler Stories</p>
+          <h2 class="font-display headline-balance text-3xl sm:text-4xl font-semibold text-[#1A241E] mt-1">
+            What Guests Say About Our Local Hosts
+          </h2>
+        </div>
+        <div class="flex items-center gap-6 text-sm text-stone-600 border-l border-stone-200 pl-6">
+          <div>
+            <div class="font-mono tabular-nums text-xl font-semibold text-[#1E5631]">4.9 / 5.0</div>
+            <div class="text-xs text-stone-500">Average guest rating</div>
+          </div>
+          <div>
+            <div class="font-mono tabular-nums text-xl font-semibold text-[#1E5631]">100%</div>
+            <div class="text-xs text-stone-500">Verified completed stays</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-9 grid grid-cols-1 md:grid-cols-3 gap-6">
+        ${TESTIMONIALS.map(
+          (t) => `
+          <blockquote class="bg-white rounded-2xl border border-stone-200 p-6 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between text-xs text-stone-500">
+                <span class="text-[#D97736] tracking-widest text-sm" aria-label="${t.rating} out of 5 stars">${renderStars(t.rating)}</span>
+                <span>Verified Stay</span>
+              </div>
+              <p class="text-sm text-stone-700 mt-4 leading-relaxed">“${escapeHtml(t.quote)}”</p>
+            </div>
+            <footer class="mt-6 pt-4 border-t border-stone-100">
+              <div class="text-sm font-semibold text-[#1A241E]">${escapeHtml(t.name)}</div>
+              <div class="text-xs text-stone-500 mt-0.5">${escapeHtml(t.location)} · ${escapeHtml(t.stay)}</div>
+            </footer>
+          </blockquote>
+        `
+        ).join('')}
       </div>
 
       ${
         recentlyViewed.length > 0
           ? `
-          <div class="mt-12">
+          <div class="mt-14 pt-10 border-t border-stone-200/80">
             <h3 class="font-display text-xl font-semibold text-[#1A241E]">Recently Viewed Destinations</h3>
             <div class="mt-4 flex flex-wrap gap-3">
               ${recentlyViewed
                 .map(
                   (d) => `
-                  <button data-open-dest="${escapeHtml(d.id)}" class="flex items-center gap-3 bg-white border border-stone-200 rounded-xl p-2 pr-4 hover:border-[#1E5631]">
-                    <img src="${d.imageUrl}" alt="${escapeHtml(d.name)}" class="w-11 h-11 rounded-lg object-cover" />
+                  <button data-open-dest="${escapeHtml(d.id)}" class="flex items-center gap-3 bg-white border border-stone-200 rounded-xl p-2 pr-4 hover:border-[#1E5631] transition-colors">
+                    <img src="${d.imageUrl}" alt="${escapeHtml(d.name)}" referrerpolicy="no-referrer" class="w-11 h-11 rounded-lg object-cover" />
                     <div class="text-left">
-                      <div class="text-sm font-semibold">${escapeHtml(d.name)}</div>
+                      <div class="text-sm font-semibold text-[#1A241E]">${escapeHtml(d.name)}</div>
                       <div class="text-xs text-stone-500">${escapeHtml(d.region)}</div>
                     </div>
                   </button>
@@ -387,25 +516,35 @@ export function renderHomePage(): string {
           : ''
       }
 
-      <!-- Testimonials -->
-      <div class="mt-16">
-        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#6B4F3B]">Traveler Stories</p>
-        <h2 class="font-display text-3xl font-semibold text-[#1A241E] mt-1">Guest Reviews &amp; Testimonials</h2>
-        <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6">
-          ${TESTIMONIALS.map(
-            (t) => `
-            <blockquote class="bg-white rounded-2xl border border-stone-200 p-6 flex flex-col justify-between">
-              <div>
-                <div class="text-[#D97736] text-sm tracking-widest">${renderStars(t.rating)}</div>
-                <p class="text-sm text-stone-700 mt-3 leading-relaxed">“${escapeHtml(t.quote)}”</p>
-              </div>
-              <footer class="mt-5 pt-4 border-t border-stone-100">
-                <div class="text-sm font-semibold text-[#1A241E]">${escapeHtml(t.name)}</div>
-                <div class="text-xs text-stone-500">${escapeHtml(t.location)} • ${escapeHtml(t.stay)}</div>
-              </footer>
-            </blockquote>
-          `
-          ).join('')}
+      <!-- Smart Trip Planning Tools -->
+      <div class="mt-16 pt-12 border-t border-stone-200/80">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p class="text-sm font-medium text-[#6B4F3B]">Connected Planning Suite</p>
+            <h2 class="font-display text-2xl sm:text-3xl font-semibold text-[#1A241E] mt-1">Plan Routes, Sync Trips &amp; Preview in 3D</h2>
+          </div>
+        </div>
+        <div class="mt-6 grid grid-cols-1 md:grid-cols-4 gap-5">
+          <button data-nav="map-explorer" class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
+            <div class="text-xs font-semibold text-[#1E5631]">Google Maps</div>
+            <h3 class="font-display text-lg font-semibold mt-1 text-[#1A241E]">Interactive Map &amp; Routes</h3>
+            <p class="text-xs text-stone-600 mt-1.5 leading-relaxed">Inspect every homestay and reserve on Google Maps with real driving routes and nearby dining.</p>
+          </button>
+          <button data-nav="ai-studio" class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
+            <div class="text-xs font-semibold text-[#D97736]">Gemini AI</div>
+            <h3 class="font-display text-lg font-semibold mt-1 text-[#1A241E]">AI Concierge &amp; Studio</h3>
+            <p class="text-xs text-stone-600 mt-1.5 leading-relaxed">Live voice translation, grounded itineraries, audio guides, brochure analysis, and creative media.</p>
+          </button>
+          <button data-nav="workspace-hub" class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
+            <div class="text-xs font-semibold text-[#6B4F3B]">Google Workspace</div>
+            <h3 class="font-display text-lg font-semibold mt-1 text-[#1A241E]">Calendar, Docs &amp; Sheets</h3>
+            <p class="text-xs text-stone-600 mt-1.5 leading-relaxed">Sync confirmed stays to Calendar, export Docs itineraries, and log trip expenses to Sheets.</p>
+          </button>
+          <button data-launch-xr class="text-left card-lift bg-[#1E5631] text-white rounded-2xl p-5">
+            <div class="text-xs font-semibold text-emerald-200">WebXR &amp; 3D</div>
+            <h3 class="font-display text-lg font-semibold mt-1">3D Valley Explorer</h3>
+            <p class="text-xs text-emerald-100/85 mt-1.5 leading-relaxed">Walk our interactive 3D Highland Valley diorama and collect six local heritage relics.</p>
+          </button>
         </div>
       </div>
     </section>
@@ -1326,13 +1465,44 @@ export function bindPublicPageEvents(root: HTMLElement, onLaunchXr: () => void) 
     el.addEventListener('click', () => onLaunchXr());
   });
 
+  // Smooth in-page anchor scrolling on homepage
+  root.querySelectorAll('[data-scroll-to]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const targetId = el.getAttribute('data-scroll-to');
+      if (!targetId) return;
+      const section = document.getElementById(targetId);
+      section?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  // Home region segmented filter tabs
+  root.querySelectorAll('[data-home-region]').forEach((el) => {
+    el.addEventListener('click', () => {
+      homeDestRegion = el.getAttribute('data-home-region') || 'all';
+      notifyStore();
+    });
+  });
+
+  // Hero quick search shortcuts
+  root.querySelectorAll('[data-quick-search]').forEach((el) => {
+    el.addEventListener('click', () => {
+      appState.searchFilters.query = el.getAttribute('data-quick-search') || '';
+      appState.searchFilters.type = 'all';
+      appState.searchFilters.location = 'all';
+      semanticScores = {};
+      navigate('search');
+    });
+  });
+
   // Home search form
   const homeForm = root.querySelector('#home-search-form') as HTMLFormElement | null;
   homeForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     const input = root.querySelector('#home-search-input') as HTMLInputElement | null;
+    const regionSel = root.querySelector('#home-search-region') as HTMLSelectElement | null;
     const typeSel = root.querySelector('#home-search-type') as HTMLSelectElement | null;
     appState.searchFilters.query = input?.value || '';
+    appState.searchFilters.location = regionSel?.value || 'all';
     appState.searchFilters.type = (typeSel?.value || 'all') as typeof appState.searchFilters.type;
     semanticScores = {};
     navigate('search');

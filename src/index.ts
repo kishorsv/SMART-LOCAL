@@ -75,9 +75,9 @@ function renderHeader(): string {
   const navLinks: Array<{ route: PageRoute; label: string }> = [
     { route: 'destinations', label: 'Destinations' },
     { route: 'homestays', label: 'Homestays' },
-    { route: 'guides', label: 'Guides' },
+    { route: 'guides', label: 'Tour Guides' },
     { route: 'experiences', label: 'Culture' },
-    { route: 'ai-studio', label: 'AI & Maps' },
+    { route: 'ai-studio', label: 'Smart Tools' },
   ];
 
   const dashboardRoute: PageRoute = u?.isAdmin
@@ -87,30 +87,24 @@ function renderHeader(): string {
       : 'tourist-dashboard';
 
   return `
-    <header class="sticky top-0 z-40 bg-[#F8FAF7]/92 backdrop-blur-md border-b border-stone-200/80">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        <!-- Zone 1: Brand Wordmark -->
-        <button data-nav="home" class="flex items-center gap-2.5 text-left group shrink-0">
-          <span class="w-8 h-8 rounded-xl bg-[#1E5631] text-white flex items-center justify-center font-display font-bold text-lg shadow-xs">
-            S
-          </span>
-          <span class="leading-tight">
-            <span class="block font-display font-semibold text-base text-[#1A241E] group-hover:text-[#1E5631]">Smart Local Tourism</span>
-            <span class="block text-[10px] uppercase tracking-[0.14em] text-[#6B4F3B]">Community Business Portal</span>
-          </span>
+    <header class="sticky top-0 z-40 bg-[#F8FAF7]/95 backdrop-blur-md border-b border-stone-200/80">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+        <!-- Zone 1: Single-line brand wordmark -->
+        <button data-nav="home" class="font-display font-semibold text-xl tracking-tight text-[#1A241E] hover:text-[#1E5631] transition-colors whitespace-nowrap shrink-0">
+          Smart Local Tourism
         </button>
 
-        <!-- Zone 2: Clean 5-Link Primary Nav -->
-        <nav class="hidden md:flex items-center gap-1" aria-label="Primary">
+        <!-- Zone 2: Clean 5-link single-line typography nav -->
+        <nav class="hidden md:flex items-center gap-7" aria-label="Primary">
           ${navLinks
             .map(
               (item) => `
             <button
               data-nav="${item.route}"
-              class="px-3.5 py-2 rounded-xl text-sm font-medium transition-colors ${
+              class="py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 ${
                 r === item.route
-                  ? 'bg-[#1E5631]/10 text-[#1E5631] font-semibold'
-                  : 'text-stone-700 hover:text-[#1E5631] hover:bg-stone-100/80'
+                  ? 'text-[#1E5631] border-[#1E5631] font-semibold'
+                  : 'text-stone-700 border-transparent hover:text-[#1E5631] hover:border-[#1E5631]/40'
               }"
             >
               ${item.label}
@@ -120,34 +114,28 @@ function renderHeader(): string {
             .join('')}
         </nav>
 
-        <!-- Zone 3: Single Primary Action + Account Controls -->
-        <div class="hidden md:flex items-center gap-2.5 shrink-0">
-          <button data-nav="search" class="px-3 py-2 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-100">
-            Search
-          </button>
+        <!-- Zone 3: Single primary action -->
+        <div class="hidden md:flex items-center gap-4 shrink-0">
           ${
             u
               ? `
-                <button data-nav="${dashboardRoute}" class="px-3.5 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-xs font-semibold">
-                  ${u.isAdmin ? 'Admin Console' : u.role === 'owner' ? 'Owner Studio' : escapeHtml(u.displayName.split(' ')[0])}
-                </button>
-                <button id="header-logout-btn" class="px-3 py-2 rounded-xl border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-white">
+                <button id="header-logout-btn" class="text-sm font-medium text-stone-600 hover:text-[#1A241E] transition-colors whitespace-nowrap shrink-0">
                   Sign Out
+                </button>
+                <button data-nav="${dashboardRoute}" class="px-4 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0">
+                  ${u.isAdmin ? 'Admin Console' : u.role === 'owner' ? 'Owner Studio' : escapeHtml(u.displayName.split(' ')[0])}
                 </button>
               `
               : `
-                <button data-nav="login" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-100">
+                <button data-nav="login" class="px-4 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0">
                   Sign In
-                </button>
-                <button data-nav="register" class="px-4 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-xs font-semibold">
-                  Join Portal
                 </button>
               `
           }
         </div>
 
         <!-- Mobile Menu Toggle -->
-        <button id="mobile-menu-toggle" class="md:hidden px-3 py-2 rounded-xl border border-stone-300 text-xs font-semibold">
+        <button id="mobile-menu-toggle" class="md:hidden px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-semibold whitespace-nowrap shrink-0 min-h-[40px]">
           ${appState.mobileMenuOpen ? 'Close' : 'Menu'}
         </button>
       </div>
