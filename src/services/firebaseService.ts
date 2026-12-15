@@ -13,6 +13,8 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
+  type Firestore,
   doc,
   getDoc,
   getDocFromServer,
@@ -82,7 +84,24 @@ const DATABASE_ID = configWithDb.firestoreDatabaseId || 'ai-studio-b3456719-55f8
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app, DATABASE_ID);
+
+function initFirestoreDb(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: { timeoutSeconds: 15 },
+        ignoreUndefinedProperties: true,
+      },
+      DATABASE_ID
+    );
+  } catch {
+    return getFirestore(app, DATABASE_ID);
+  }
+}
+
+export const db = initFirestoreDb();
 
 // In-memory only OAuth token cache for Google Workspace APIs (never persisted to storage)
 let workspaceAccessToken: string | null = null;
@@ -115,10 +134,17 @@ export function handleFirestoreError(
       userId: auth.currentUser?.uid || null,
       email: auth.currentUser?.email || null,
       emailVerified: auth.currentUser?.emailVerified || false,
+      isAnonymous: auth.currentUser?.isAnonymous || false,
+      tenantId: auth.currentUser?.tenantId || null,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
     },
   };
   console.error('Firestore Error:', JSON.stringify(errInfo));
-  throw new Error(errInfo.error || `Firestore ${operationType} failed on ${path || 'unknown'}`);
+  throw new Error(JSON.stringify(errInfo));
 }
 
 export async function testFirestoreConnection(): Promise<boolean> {
