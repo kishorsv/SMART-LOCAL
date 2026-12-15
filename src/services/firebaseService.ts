@@ -17,7 +17,6 @@ import {
   type Firestore,
   doc,
   getDoc,
-  getDocFromServer,
   setDoc,
   addDoc,
   updateDoc,
@@ -29,7 +28,7 @@ import {
   orderBy,
   limit,
   serverTimestamp,
-} from 'firebase/firestore';
+} from 'firebase/firestore/lite';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type {
   ApprovalStatus,
@@ -90,8 +89,6 @@ function initFirestoreDb(): Firestore {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
-        experimentalLongPollingOptions: { timeoutSeconds: 15 },
         ignoreUndefinedProperties: true,
       },
       DATABASE_ID
@@ -149,7 +146,7 @@ export function handleFirestoreError(
 
 export async function testFirestoreConnection(): Promise<boolean> {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await getDoc(doc(db, 'test', 'connection'));
     return true;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
