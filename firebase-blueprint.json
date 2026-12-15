@@ -1,0 +1,307 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile for tourists and local business owners.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["tourist", "owner"] },
+        "bio": { "type": "string", "maxLength": 600 },
+        "location": { "type": "string", "maxLength": 140 },
+        "businessName": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "Destination": {
+      "title": "Destination",
+      "description": "Local tourist destination with attractions, fees, and coordinates.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "region": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Nature", "Heritage", "Adventure", "Wellness", "Culinary", "Village"] },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "bestTimeToVisit": { "type": "string", "maxLength": 120 },
+        "entryFee": { "type": "number" },
+        "attractions": { "type": "array" },
+        "nearbyRestaurants": { "type": "array" },
+        "activities": { "type": "array" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "featured": { "type": "boolean" },
+        "seasonalTag": { "type": "string", "maxLength": 80 },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "region", "category", "description", "entryFee", "lat", "lng", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "Homestay": {
+      "title": "Homestay",
+      "description": "Local homestay listing managed by a verified business owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "ownerContact": { "type": "string", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "location": { "type": "string", "maxLength": 140 },
+        "address": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "roomType": { "type": "string", "maxLength": 80 },
+        "facilities": { "type": "array" },
+        "pricePerNight": { "type": "number" },
+        "guestCapacity": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "available": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerName", "name", "location", "description", "pricePerNight", "guestCapacity", "available", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "TourGuide": {
+      "title": "TourGuide",
+      "description": "Certified local tour guide offering curated regional tours.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 140 },
+        "bio": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "experienceYears": { "type": "number" },
+        "languages": { "type": "array" },
+        "expertise": { "type": "array" },
+        "packages": { "type": "array" },
+        "pricePerTour": { "type": "number" },
+        "available": { "type": "boolean" },
+        "contactInfo": { "type": "string", "maxLength": 160 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "featured": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "location", "bio", "experienceYears", "pricePerTour", "available", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "CulturalExperience": {
+      "title": "CulturalExperience",
+      "description": "Cultural workshop, local business, handicraft shop, or festival listing.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Cultural Activity", "Festival & Event", "Handicraft Shop", "Traditional Food", "Art & Craft", "Workshop", "Village Life", "Performance", "Local Shopping"] },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "location": { "type": "string", "maxLength": 140 },
+        "address": { "type": "string", "maxLength": 240 },
+        "pricing": { "type": "number" },
+        "contactInfo": { "type": "string", "maxLength": 160 },
+        "operatingHours": { "type": "string", "maxLength": 120 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "featured": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessName", "category", "description", "location", "pricing", "operatingHours", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Reservation for a homestay, tour guide, cultural experience, or package.",
+      "type": "object",
+      "properties": {
+        "referenceNumber": { "type": "string", "minLength": 6, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingType": { "type": "string", "enum": ["homestay", "guide", "experience", "package"] },
+        "listingTitle": { "type": "string", "maxLength": 160 },
+        "checkInDate": { "type": "string", "maxLength": 32 },
+        "checkOutDate": { "type": "string", "maxLength": 32 },
+        "guests": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "cancelled", "completed"] },
+        "paymentMethod": { "type": "string", "enum": ["test_card", "test_upi", "pay_at_property"] },
+        "paymentStatus": { "type": "string", "enum": ["test_pending", "test_recorded", "refunded"] },
+        "specialRequests": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referenceNumber", "userId", "ownerId", "listingId", "listingType", "listingTitle", "checkInDate", "guests", "totalAmount", "status", "paymentMethod", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Recorded test-mode payment transaction linked to a booking.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "maxLength": 40 },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "method": { "type": "string", "enum": ["test_card", "test_upi", "pay_at_property"] },
+        "mode": { "type": "string", "enum": ["test_mode"] },
+        "status": { "type": "string", "enum": ["test_recorded", "test_pending", "refunded"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "referenceNumber", "userId", "ownerId", "amount", "currency", "method", "mode", "status", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified tourist review bound to a completed booking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 120 },
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingType": { "type": "string", "enum": ["homestay", "guide", "experience"] },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 5, "maxLength": 1200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "bookingId", "listingId", "listingType", "rating", "comment", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification for registration, booking updates, or listing approvals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["registration", "booking", "cancellation", "status_update", "approval"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 500 },
+        "read": { "type": "boolean" },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "title", "message", "read", "createdAt"]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "Saved destination, homestay, tour guide, or cultural experience.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingType": { "type": "string", "enum": ["destination", "homestay", "guide", "experience"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 140 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "price": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "listingId", "listingType", "title", "location", "createdAt"]
+    },
+    "TravelNote": {
+      "title": "TravelNote",
+      "description": "Personal travel planning note saved by a tourist.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "content": { "type": "string", "maxLength": 2000 },
+        "destination": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "content", "createdAt", "updatedAt"]
+    },
+    "SupportInquiry": {
+      "title": "SupportInquiry",
+      "description": "Contact and business enquiry message.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "email", "subject", "message", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user accounts and PII restricted to owner or admin."
+    },
+    "/admins/{userId}": {
+      "schema": "AdminRegistry",
+      "description": "Admin role membership documents."
+    },
+    "/destinations/{destinationId}": {
+      "schema": { "$ref": "#/entities/Destination" },
+      "description": "Tourist destinations catalog."
+    },
+    "/homestays/{homestayId}": {
+      "schema": { "$ref": "#/entities/Homestay" },
+      "description": "Local homestays catalog."
+    },
+    "/guides/{guideId}": {
+      "schema": { "$ref": "#/entities/TourGuide" },
+      "description": "Local tour guides catalog."
+    },
+    "/experiences/{experienceId}": {
+      "schema": { "$ref": "#/entities/CulturalExperience" },
+      "description": "Cultural experiences and local businesses catalog."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Booking records scoped to tourist, business owner, or admin."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Test-mode payment receipts scoped to tourist, business owner, or admin."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Verified reviews restricted to completed bookings."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User notifications scoped to recipient userId."
+    },
+    "/wishlists/{wishlistId}": {
+      "schema": { "$ref": "#/entities/WishlistItem" },
+      "description": "Saved wishlist items scoped to owner userId."
+    },
+    "/travelNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/TravelNote" },
+      "description": "Personal travel notes scoped to owner userId."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/SupportInquiry" },
+      "description": "Contact and support inquiries."
+    }
+  }
+}

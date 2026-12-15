@@ -1,0 +1,6 @@
+{
+  "name": "Smart Local Tourism Business Portal",
+  "description": "Connect with local tourism businesses, eco-homestays, certified tour guides, cultural artisans, interactive maps, Google Workspace trip tools, Gemini AI planning, and 3D XR valley exploration.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

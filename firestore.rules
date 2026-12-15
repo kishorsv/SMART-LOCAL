@@ -1,0 +1,206 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'kishukishorsv123@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function validStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function validNum(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    // Connection health check
+    match /test/connection {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Admin registry
+    match /admins/{adminUid} {
+      allow read: if isOwner(adminUid) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // User profiles
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && validStr(request.resource.data.displayName, 1, 120)
+        && validStr(request.resource.data.email, 3, 180)
+        && request.resource.data.role in ['tourist', 'owner'];
+      allow update: if (isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role in ['tourist', 'owner'])
+        || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Public catalog collections with owner write + admin moderation
+    match /destinations/{docId} {
+      allow read: if resource.data.approvalStatus == 'approved'
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && validStr(request.resource.data.name, 2, 140)
+        && validStr(request.resource.data.description, 10, 2000)
+        && request.resource.data.approvalStatus in ['pending', 'approved'];
+      allow update: if (isSignedIn() && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId)
+        || isAdmin();
+      allow delete: if (isSignedIn() && resource.data.ownerId == request.auth.uid) || isAdmin();
+    }
+
+    match /homestays/{docId} {
+      allow read: if resource.data.approvalStatus == 'approved'
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && validStr(request.resource.data.name, 2, 140)
+        && validNum(request.resource.data.pricePerNight, 1, 100000);
+      allow update: if (isSignedIn() && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId)
+        || isAdmin();
+      allow delete: if (isSignedIn() && resource.data.ownerId == request.auth.uid) || isAdmin();
+    }
+
+    match /guides/{docId} {
+      allow read: if resource.data.approvalStatus == 'approved'
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && validStr(request.resource.data.name, 2, 140)
+        && validNum(request.resource.data.pricePerTour, 1, 100000);
+      allow update: if (isSignedIn() && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId)
+        || isAdmin();
+      allow delete: if (isSignedIn() && resource.data.ownerId == request.auth.uid) || isAdmin();
+    }
+
+    match /experiences/{docId} {
+      allow read: if resource.data.approvalStatus == 'approved'
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && validStr(request.resource.data.businessName, 2, 140)
+        && validNum(request.resource.data.pricing, 0, 100000);
+      allow update: if (isSignedIn() && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId)
+        || isAdmin();
+      allow delete: if (isSignedIn() && resource.data.ownerId == request.auth.uid) || isAdmin();
+    }
+
+    // Bookings: readable by booking tourist, listing owner, or admin
+    match /bookings/{bookingId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.ownerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && validStr(request.resource.data.referenceNumber, 4, 40)
+        && validNum(request.resource.data.guests, 1, 50)
+        && validNum(request.resource.data.totalAmount, 0, 500000)
+        && request.resource.data.status in ['pending', 'confirmed'];
+      allow update: if isSignedIn() && (
+        (resource.data.userId == request.auth.uid
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.status in ['cancelled', 'completed', 'confirmed', 'pending']) ||
+        (resource.data.ownerId == request.auth.uid
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.status in ['confirmed', 'cancelled', 'completed', 'pending']) ||
+        isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Payments (Test Mode records)
+    match /payments/{paymentId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.ownerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.mode == 'test_mode'
+        && validNum(request.resource.data.amount, 0, 500000);
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Verified Reviews: strictly requires an existing completed booking by the reviewer
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && validNum(request.resource.data.rating, 1, 5)
+        && validStr(request.resource.data.comment, 3, 1500)
+        && exists(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId))
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.userId == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.status == 'completed';
+      allow update: if isOwner(resource.data.userId) || isAdmin();
+      allow delete: if isOwner(resource.data.userId) || isAdmin();
+    }
+
+    // Notifications
+    match /notifications/{notifId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && validStr(request.resource.data.title, 1, 140)
+        && validStr(request.resource.data.message, 1, 600);
+      allow update: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // Wishlists
+    match /wishlists/{wishId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow update: if false;
+    }
+
+    // Travel Notes (Firestore-backed notes + Docs/Tasks export)
+    match /travelNotes/{noteId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && validStr(request.resource.data.title, 1, 160)
+        && validStr(request.resource.data.content, 1, 4000);
+      allow update: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // Contact & Support Inquiries
+    match /inquiries/{inquiryId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && validStr(request.resource.data.subject, 2, 160)
+        && validStr(request.resource.data.message, 5, 2000);
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+  }
+}
