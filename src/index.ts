@@ -13,6 +13,7 @@ import {
   refreshSignedInUserData,
   subscribeStore,
 } from './state/store.ts';
+import { applyInstantBookingFromUrl } from './utils/bookingQr.ts';
 import { escapeHtml, showToast } from './utils/ui.ts';
 import {
   bindAuthAndBookingEvents,
@@ -343,8 +344,21 @@ document.addEventListener('DOMContentLoaded', () => {
   subscribeStore(renderApp);
   renderApp();
 
+  const initialSearch = window.location.search;
+  const hasInstantQr = new URLSearchParams(initialSearch).has('instantBook');
+  let instantResolved = hasInstantQr ? applyInstantBookingFromUrl(initialSearch) : false;
+
   testFirestoreConnection().catch(() => {});
-  refreshPublicCatalog().catch(() => {});
+  refreshPublicCatalog()
+    .then(() => {
+      if (hasInstantQr && !instantResolved) {
+        instantResolved = applyInstantBookingFromUrl(initialSearch);
+      }
+      if (hasInstantQr && window.location.search) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    })
+    .catch(() => {});
 
   subscribeAuthState(async (firebaseUser) => {
     appState.authReady = true;

@@ -248,14 +248,41 @@ export function renderBookingPage(): string {
     `;
   }
 
-  const todayIso = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-  const nextIso = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  const defaultIn =
+    draft.defaultCheckIn || new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const defaultOut =
+    draft.defaultCheckOut ||
+    new Date(new Date(defaultIn).getTime() + 2 * 86400000).toISOString().slice(0, 10);
+  const todayMin = new Date().toISOString().slice(0, 10);
+  const defaultGuests = Math.max(1, Math.min(draft.maxGuests || 10, draft.defaultGuests || 2));
+  const defaultPromo = draft.defaultPromo || '';
   const isHomestay = draft.listingType === 'homestay';
 
   return `
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       <h1 class="font-display text-3xl sm:text-4xl font-semibold text-[#1A241E]">Complete Your Reservation</h1>
       <p class="text-sm text-stone-600 mt-1">Review dates, guest count, and confirm via Test Mode checkout.</p>
+
+      ${
+        draft.viaQr
+          ? `<div class="mt-5 bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-[#143D22]">
+              <div>
+                <div class="font-semibold">Instant Booking QR Activated</div>
+                <div class="text-xs text-stone-600 mt-0.5">
+                  ${escapeHtml(
+                    draft.qrNote ||
+                      'Your eco-homestay or local guide reservation details were pre-filled from this QR code.'
+                  )}
+                </div>
+              </div>
+              ${
+                defaultPromo
+                  ? `<span class="text-xs font-mono font-semibold text-[#D97736]">Promo: ${escapeHtml(defaultPromo)}</span>`
+                  : ''
+              }
+            </div>`
+          : ''
+      }
 
       ${
         !appState.user
@@ -271,17 +298,17 @@ export function renderBookingPage(): string {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-semibold text-stone-600 mb-1">${isHomestay ? 'Check-in Date' : 'Preferred Date'}</label>
-              <input id="bk-checkin" name="checkInDate" type="date" required value="${todayIso}" min="${todayIso}" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm font-mono" />
+              <input id="bk-checkin" name="checkInDate" type="date" required value="${escapeHtml(defaultIn)}" min="${todayMin}" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm font-mono" />
             </div>
             ${
               isHomestay
                 ? `<div>
                     <label class="block text-xs font-semibold text-stone-600 mb-1">Check-out Date</label>
-                    <input id="bk-checkout" name="checkOutDate" type="date" required value="${nextIso}" min="${todayIso}" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm font-mono" />
+                    <input id="bk-checkout" name="checkOutDate" type="date" required value="${escapeHtml(defaultOut)}" min="${todayMin}" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm font-mono" />
                   </div>`
                 : `<div>
                     <label class="block text-xs font-semibold text-stone-600 mb-1">Promo Code (Optional)</label>
-                    <input id="bk-promo" name="promo" placeholder="GREENSTAY15 or CULTUREBUNDLE" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm uppercase font-mono" />
+                    <input id="bk-promo" name="promo" value="${escapeHtml(defaultPromo)}" placeholder="GREENSTAY15 or CULTUREBUNDLE" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm uppercase font-mono" />
                   </div>`
             }
           </div>
@@ -289,13 +316,13 @@ export function renderBookingPage(): string {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-semibold text-stone-600 mb-1">Number of Guests (max ${draft.maxGuests || 10})</label>
-              <input id="bk-guests" name="guests" type="number" min="1" max="${draft.maxGuests || 10}" value="2" required class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm font-mono" />
+              <input id="bk-guests" name="guests" type="number" min="1" max="${draft.maxGuests || 10}" value="${defaultGuests}" required class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm font-mono" />
             </div>
             ${
               isHomestay
                 ? `<div>
                     <label class="block text-xs font-semibold text-stone-600 mb-1">Promo Code (Optional)</label>
-                    <input id="bk-promo" name="promo" placeholder="GREENSTAY15" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm uppercase font-mono" />
+                    <input id="bk-promo" name="promo" value="${escapeHtml(defaultPromo)}" placeholder="GREENSTAY15" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm uppercase font-mono" />
                   </div>`
                 : ''
             }

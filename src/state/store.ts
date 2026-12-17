@@ -43,6 +43,12 @@ export interface BookingDraft {
   location: string;
   imageUrl: string;
   maxGuests?: number;
+  defaultGuests?: number;
+  defaultPromo?: string;
+  defaultCheckIn?: string;
+  defaultCheckOut?: string;
+  qrNote?: string;
+  viaQr?: boolean;
 }
 
 export interface SearchFilterState {

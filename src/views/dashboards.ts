@@ -28,6 +28,11 @@ import {
   refreshSignedInUserData,
 } from '../state/store.ts';
 import {
+  getQrTargetForGuide,
+  getQrTargetForHomestay,
+  openBookingQrModal,
+} from '../utils/bookingQr.ts';
+import {
   escapeHtml,
   formatCurrency,
   openConfirmModal,
@@ -329,7 +334,10 @@ export function renderOwnerDashboard(): string {
                   <div class="flex items-center gap-2">
                     ${
                       item.col === 'homestays' || item.col === 'guides'
-                        ? `<button data-toggle-avail="${item.col}:${escapeHtml(item.id)}:${item.available ? '0' : '1'}" class="px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-semibold">
+                        ? `<button data-owner-qr="${item.col}:${escapeHtml(item.id)}" class="px-3 py-1.5 rounded-lg border border-[#1E5631] bg-white hover:bg-emerald-50 text-[#1E5631] text-xs font-semibold">
+                            Booking QR
+                          </button>
+                          <button data-toggle-avail="${item.col}:${escapeHtml(item.id)}:${item.available ? '0' : '1'}" class="px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-semibold">
                             ${item.available ? 'Mark Unavailable' : 'Mark Available'}
                           </button>`
                         : ''
@@ -747,6 +755,19 @@ export function bindDashboardEvents(root: HTMLElement) {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to publish listing.', 'error');
     }
+  });
+
+  root.querySelectorAll('[data-owner-qr]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const [col, id] = (el.getAttribute('data-owner-qr') || '').split(':');
+      if (col === 'homestays') {
+        const target = getQrTargetForHomestay(id);
+        if (target) openBookingQrModal(target);
+      } else if (col === 'guides') {
+        const target = getQrTargetForGuide(id);
+        if (target) openBookingQrModal(target);
+      }
+    });
   });
 
   root.querySelectorAll('[data-toggle-avail]').forEach((el) => {

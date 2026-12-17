@@ -17,6 +17,11 @@ import {
   toggleWishlistItem,
 } from '../state/store.ts';
 import {
+  getQrTargetForGuide,
+  getQrTargetForHomestay,
+  openBookingQrModal,
+} from '../utils/bookingQr.ts';
+import {
   escapeHtml,
   formatCurrency,
   readFileAsBase64,
@@ -315,6 +320,9 @@ export function renderHomePage(): string {
                       <span class="text-xs text-stone-500"> / night</span>
                     </div>
                     <div class="flex items-center gap-2">
+                      <button data-qr-homestay="${escapeHtml(h.id)}" title="Generate Instant Booking QR Code" class="px-3 py-2 rounded-xl border border-stone-300 bg-white hover:border-[#1E5631] text-xs font-semibold text-stone-700 whitespace-nowrap">
+                        QR
+                      </button>
                       <button data-toggle-wish-home="${escapeHtml(h.id)}" class="px-3 py-2 rounded-xl border border-stone-300 bg-white hover:border-[#1E5631] text-xs font-semibold text-stone-700 whitespace-nowrap">
                         ${saved ? 'Saved' : 'Save'}
                       </button>
@@ -369,6 +377,9 @@ export function renderHomePage(): string {
                 <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between gap-2">
                   <span class="font-mono tabular-nums font-semibold text-base text-[#1A241E]">${formatCurrency(g.pricePerTour)} <span class="font-sans text-xs font-normal text-stone-500">/ tour</span></span>
                   <div class="flex items-center gap-2">
+                    <button data-qr-guide="${escapeHtml(g.id)}" title="Generate Instant Booking QR Code" class="px-3 py-2 rounded-xl border border-stone-300 hover:border-[#1E5631] text-xs font-semibold text-stone-700 whitespace-nowrap">
+                      QR
+                    </button>
                     <button data-open-guide="${escapeHtml(g.id)}" class="px-3.5 py-2 rounded-xl border border-stone-300 hover:bg-stone-50 text-xs font-semibold whitespace-nowrap">
                       Profile
                     </button>
@@ -814,6 +825,7 @@ export function renderHomestaysPage(): string {
                         <span class="text-xs text-stone-500">/ night</span>
                       </div>
                       <div class="flex gap-2">
+                        <button data-qr-homestay="${escapeHtml(h.id)}" title="Generate Instant Booking QR" class="px-3 py-2 rounded-xl border border-stone-300 text-xs font-semibold hover:border-[#1E5631]">QR</button>
                         <button data-open-homestay="${escapeHtml(h.id)}" class="px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-semibold hover:bg-stone-50">Details</button>
                         <button data-book-homestay="${escapeHtml(h.id)}" class="px-4 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-xs font-semibold">Book</button>
                       </div>
@@ -870,6 +882,9 @@ export function renderHomestayDetailPage(): string {
           <div class="mt-6 flex flex-wrap gap-3">
             <button data-book-homestay="${escapeHtml(h.id)}" class="px-6 py-3 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm">
               Reserve This Homestay
+            </button>
+            <button data-qr-homestay="${escapeHtml(h.id)}" class="px-5 py-3 rounded-xl border border-[#1E5631] text-[#1E5631] hover:bg-emerald-50 text-sm font-semibold">
+              Instant Booking QR
             </button>
             <button data-toggle-wish-home="${escapeHtml(h.id)}" class="px-5 py-3 rounded-xl border border-stone-300 text-sm font-semibold hover:bg-stone-50">
               ${saved ? 'Saved in Wishlist' : 'Save to Wishlist'}
@@ -972,6 +987,7 @@ export function renderGuidesPage(): string {
                 <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between">
                   <span class="font-mono text-lg font-semibold">${formatCurrency(g.pricePerTour)} <span class="text-xs font-sans font-normal text-stone-500">/ tour</span></span>
                   <div class="flex gap-2">
+                    <button data-qr-guide="${escapeHtml(g.id)}" title="Generate Instant Booking QR" class="px-3 py-2 rounded-xl border border-stone-300 text-xs font-semibold hover:border-[#1E5631]">QR</button>
                     <button data-open-guide="${escapeHtml(g.id)}" class="px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-semibold">Profile</button>
                     <button data-book-guide="${escapeHtml(g.id)}" class="px-4 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-xs font-semibold">Book Guide</button>
                   </div>
@@ -1031,6 +1047,9 @@ export function renderGuideDetailPage(): string {
             <div class="mt-6 flex flex-wrap gap-3">
               <button data-book-guide="${escapeHtml(g.id)}" class="px-6 py-3 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm">
                 Book ${escapeHtml(g.name)}
+              </button>
+              <button data-qr-guide="${escapeHtml(g.id)}" class="px-5 py-3 rounded-xl border border-[#1E5631] text-[#1E5631] hover:bg-emerald-50 text-sm font-semibold">
+                Instant Booking QR
               </button>
               <button data-toggle-wish-guide="${escapeHtml(g.id)}" class="px-5 py-3 rounded-xl border border-stone-300 text-sm font-semibold hover:bg-stone-50">
                 ${isWishlisted(g.id) ? 'Saved in Wishlist' : 'Save Guide'}
@@ -1565,6 +1584,23 @@ export function bindPublicPageEvents(root: HTMLElement, onLaunchXr: () => void) 
         experience: 'business-detail',
       };
       if (map[type]) navigate(map[type], id);
+    });
+  });
+
+  // Instant Booking QR buttons for Homestays and Local Tour Guides
+  root.querySelectorAll('[data-qr-homestay]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-qr-homestay') || '';
+      const target = getQrTargetForHomestay(id);
+      if (target) openBookingQrModal(target);
+    });
+  });
+
+  root.querySelectorAll('[data-qr-guide]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-qr-guide') || '';
+      const target = getQrTargetForGuide(id);
+      if (target) openBookingQrModal(target);
     });
   });
 
