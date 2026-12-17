@@ -31,6 +31,7 @@ function createAiClient(apiVersion?: 'v1' | 'v1beta') {
 
 let cachedV1Ai: GoogleGenAI | null = null;
 let cachedV1BetaAi: GoogleGenAI | null = null;
+let hydrogenOverloadUntil = 0;
 
 function getAi(): GoogleGenAI {
   if (!cachedV1Ai) cachedV1Ai = createAiClient();
@@ -57,6 +58,19 @@ function formatApiError(err: unknown): { status: number; message: string } {
       status: 403,
       message:
         'This model requires billing or a valid GEMINI_API_KEY with access enabled. Update GEMINI_API_KEY in Settings > Secrets.',
+    };
+  }
+  if (
+    lower.includes('503') ||
+    lower.includes('high demand') ||
+    lower.includes('unavailable') ||
+    lower.includes('timed out') ||
+    lower.includes('timeout')
+  ) {
+    return {
+      status: 503,
+      message:
+        'Gemini is temporarily experiencing high demand. Please try generating your itinerary again in a few moments.',
     };
   }
   if (lower.includes('404') || lower.includes('not found')) {
@@ -92,6 +106,234 @@ async function startServer() {
       geminiConfigured: Boolean(GEMINI_API_KEY),
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // 0. Structured Custom Local Trip Itinerary Builder (Gemini Interactions API)
+  app.post('/api/gemini/itinerary', async (req, res) => {
+    try {
+      const {
+        region = 'All Highland Regions',
+        days = 3,
+        travelers = 2,
+        budgetTier = 'Balanced',
+        pace = 'Balanced',
+        interests = [],
+        notes = '',
+        refinement = '',
+        currentItinerary = null,
+        catalog = {},
+      } = req.body as {
+        region?: string;
+        days?: number;
+        travelers?: number;
+        budgetTier?: string;
+        pace?: string;
+        interests?: string[];
+        notes?: string;
+        refinement?: string;
+        currentItinerary?: unknown;
+        catalog?: {
+          destinations?: Array<{ id: string; name: string; region: string; category: string; entryFee: number }>;
+          homestays?: Array<{ id: string; name: string; location: string; pricePerNight: number }>;
+          guides?: Array<{ id: string; name: string; location: string; pricePerTour: number; expertise: string[] }>;
+          experiences?: Array<{ id: string; businessName: string; location: string; category: string; pricing: number }>;
+        };
+      };
+
+      const safeDays = Math.max(1, Math.min(7, Math.round(Number(days) || 3)));
+      const safeTravelers = Math.max(1, Math.min(12, Math.round(Number(travelers) || 2)));
+      const interestList = Array.isArray(interests)
+        ? interests.map((x) => String(x).slice(0, 60)).slice(0, 8)
+        : [];
+
+      const catalogSummary = JSON.stringify({
+        destinations: (catalog.destinations || []).slice(0, 12),
+        homestays: (catalog.homestays || []).slice(0, 10),
+        guides: (catalog.guides || []).slice(0, 10),
+        experiences: (catalog.experiences || []).slice(0, 12),
+      });
+
+      const promptParts = [
+        `Build a realistic, deeply local ${safeDays}-day travel schedule for ${safeTravelers} traveler(s).`,
+        `Target region: ${String(region).slice(0, 80)}.`,
+        `Budget tier: ${String(budgetTier).slice(0, 40)}. Travel pace: ${String(pace).slice(0, 40)}.`,
+        interestList.length > 0 ? `Traveler interests: ${interestList.join(', ')}.` : '',
+        notes ? `Special notes: ${String(notes).slice(0, 500)}.` : '',
+        `Available local portal listings (prioritize matching these real IDs in matchedListingId when relevant): ${catalogSummary}`,
+      ];
+
+      if (refinement && currentItinerary) {
+        promptParts.push(
+          `Existing itinerary JSON to refine: ${JSON.stringify(currentItinerary).slice(0, 8000)}`,
+          `User refinement request: ${String(refinement).slice(0, 600)}. Update the schedule thoughtfully while keeping realistic timing and costs.`
+        );
+      }
+
+      const itinerarySchema = {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Evocative editorial trip title (4-8 words).' },
+          region: { type: 'string' },
+          durationDays: { type: 'integer' },
+          pace: { type: 'string' },
+          budgetTier: { type: 'string' },
+          travelers: { type: 'integer' },
+          overview: { type: 'string', description: 'Concise 2-sentence overview of the route and rhythm.' },
+          estimatedTotalUsd: { type: 'number', description: 'Total estimated trip cost in USD for all travelers.' },
+          packingTips: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '3 to 4 practical local packing or etiquette tips.',
+          },
+          days: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                dayNumber: { type: 'integer' },
+                theme: { type: 'string', description: 'Short thematic title for the day.' },
+                summary: { type: 'string', description: '1-sentence summary of the day.' },
+                recommendedStay: { type: 'string', description: 'Recommended local homestay name for this night.' },
+                stops: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      timeOfDay: {
+                        type: 'string',
+                        enum: ['Morning', 'Midday', 'Afternoon', 'Evening'],
+                      },
+                      timeLabel: { type: 'string', description: 'Clock window such as 07:30 AM - 10:00 AM.' },
+                      title: { type: 'string' },
+                      location: { type: 'string' },
+                      description: { type: 'string', description: 'Specific, vivid 1-2 sentence activity description.' },
+                      estimatedCostUsd: { type: 'number' },
+                      localTip: { type: 'string', description: 'Practical insider tip from local hosts or guides.' },
+                      category: {
+                        type: 'string',
+                        enum: ['destination', 'homestay', 'guide', 'experience', 'dining'],
+                      },
+                      matchedListingId: {
+                        type: 'string',
+                        description: 'Exact listing id from the provided portal catalog if this stop uses one, else empty string.',
+                      },
+                    },
+                    required: [
+                      'timeOfDay',
+                      'timeLabel',
+                      'title',
+                      'location',
+                      'description',
+                      'estimatedCostUsd',
+                      'localTip',
+                      'category',
+                      'matchedListingId',
+                    ],
+                  },
+                },
+              },
+              required: ['dayNumber', 'theme', 'summary', 'recommendedStay', 'stops'],
+            },
+          },
+        },
+        required: [
+          'title',
+          'region',
+          'durationDays',
+          'pace',
+          'budgetTier',
+          'travelers',
+          'overview',
+          'estimatedTotalUsd',
+          'packingTips',
+          'days',
+        ],
+      };
+
+      const runItineraryInteraction = (modelName: string) =>
+        getAi().interactions.create({
+          model: modelName,
+          input: promptParts.filter(Boolean).join('\n'),
+          system_instruction:
+            'You are the expert regional trip architect for Smart Local Tourism Business Portal. Craft practical, unhurried, culturally respectful day-by-day local schedules with 3 to 4 stops per day (Morning, Midday, Afternoon, Evening). Whenever a stop fits a provided portal destination, homestay, guide, or cultural workshop, set matchedListingId to its exact id from the catalog; otherwise set matchedListingId to an empty string.',
+          store: false,
+          ...(modelName === 'gemini-4-hydrogen'
+            ? { generation_config: { thinking_level: 'low' as const } }
+            : {}),
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: itinerarySchema,
+          },
+        });
+
+      const withHardTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeoutPromise = new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => reject(new Error(`Request timed out after ${ms}ms`)), ms);
+        });
+        // Prevent unhandled rejection if the underlying SDK call settles after timeout
+        promise.catch(() => {});
+        return Promise.race([promise, timeoutPromise]).finally(() => {
+          if (timer) clearTimeout(timer);
+        });
+      };
+
+      const hydrogenInCooldown = Date.now() < hydrogenOverloadUntil;
+      const attemptConfigs = hydrogenInCooldown
+        ? [{ model: 'gemini-3.5-flash-lite', timeoutMs: 25_000 }]
+        : [
+            { model: 'gemini-4-hydrogen', timeoutMs: 9_000 },
+            { model: 'gemini-3.5-flash-lite', timeoutMs: 25_000 },
+          ];
+
+      let interaction: Awaited<ReturnType<typeof runItineraryInteraction>> | null = null;
+      let usedModel = attemptConfigs[0].model;
+      let lastErr: unknown = null;
+
+      for (let i = 0; i < attemptConfigs.length; i++) {
+        const { model: candidateModel, timeoutMs } = attemptConfigs[i];
+        try {
+          interaction = await withHardTimeout(runItineraryInteraction(candidateModel), timeoutMs);
+          usedModel = candidateModel;
+          break;
+        } catch (err) {
+          lastErr = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          const lower = msg.toLowerCase();
+          const isTransient =
+            lower.includes('503') ||
+            lower.includes('high demand') ||
+            lower.includes('unavailable') ||
+            lower.includes('timed out') ||
+            lower.includes('timeout');
+          if (candidateModel === 'gemini-4-hydrogen' && isTransient) {
+            hydrogenOverloadUntil = Date.now() + 60_000;
+          }
+          if (!isTransient || i === attemptConfigs.length - 1) {
+            throw err;
+          }
+        }
+      }
+
+      if (!interaction) {
+        throw lastErr || new Error('Gemini did not return an itinerary response.');
+      }
+
+      const rawJson = interaction.output_text?.trim();
+      if (!rawJson) {
+        return res.status(502).json({ error: 'Gemini returned an empty itinerary response.' });
+      }
+
+      const itinerary = JSON.parse(rawJson);
+      res.json({
+        model: usedModel,
+        itinerary,
+      });
+    } catch (err) {
+      const { status, message } = formatApiError(err);
+      res.status(status).json({ error: message });
+    }
   });
 
   // 1. Multi-turn Chatbot & Intelligence (Fast / Standard / Complex / Deep Thinking)
@@ -882,7 +1124,10 @@ async function startServer() {
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' || req.path.startsWith('/api/') || req.path.startsWith('/ws/')) {
+        return next();
+      }
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {

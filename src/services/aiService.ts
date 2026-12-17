@@ -13,6 +13,59 @@ async function postJson<T>(url: string, body: Record<string, unknown>): Promise<
   return data;
 }
 
+export interface ItineraryStop {
+  timeOfDay: 'Morning' | 'Midday' | 'Afternoon' | 'Evening';
+  timeLabel: string;
+  title: string;
+  location: string;
+  description: string;
+  estimatedCostUsd: number;
+  localTip: string;
+  category: 'destination' | 'homestay' | 'guide' | 'experience' | 'dining';
+  matchedListingId?: string;
+}
+
+export interface ItineraryDay {
+  dayNumber: number;
+  theme: string;
+  summary: string;
+  recommendedStay: string;
+  stops: ItineraryStop[];
+}
+
+export interface GeneratedItinerary {
+  title: string;
+  region: string;
+  durationDays: number;
+  pace: string;
+  budgetTier: string;
+  travelers: number;
+  overview: string;
+  estimatedTotalUsd: number;
+  packingTips: string[];
+  days: ItineraryDay[];
+}
+
+export async function generateCustomItinerary(params: {
+  region: string;
+  days: number;
+  travelers: number;
+  budgetTier: 'Value' | 'Balanced' | 'Comfort';
+  pace: 'Relaxed' | 'Balanced' | 'Active';
+  interests: string[];
+  notes?: string;
+  refinement?: string;
+  currentItinerary?: GeneratedItinerary | null;
+  catalog: {
+    destinations: Array<{ id: string; name: string; region: string; category: string; entryFee: number }>;
+    homestays: Array<{ id: string; name: string; location: string; pricePerNight: number }>;
+    guides: Array<{ id: string; name: string; location: string; pricePerTour: number; expertise: string[] }>;
+    experiences: Array<{ id: string; businessName: string; location: string; category: string; pricing: number }>;
+  };
+}) {
+  return postJson<{ model: string; itinerary: GeneratedItinerary }>('/api/gemini/itinerary', params);
+}
+
 export async function sendChatMessage(params: {
   messages: Array<{ role: 'user' | 'model'; text: string }>;
   mode: 'fast' | 'standard' | 'complex' | 'thinking';

@@ -47,9 +47,13 @@ import {
   readFileAsBase64,
   showToast,
 } from '../utils/ui.ts';
+import {
+  bindItineraryBuilderEvents,
+  renderItineraryBuilderWidget,
+} from './itineraryWidget.ts';
 
 // Module-level interactive state for AI Studio & Map Explorer
-let activeAiTab: 'chat' | 'voice' | 'analyze' | 'media' | 'worlds' = 'chat';
+let activeAiTab: 'itinerary' | 'chat' | 'voice' | 'analyze' | 'media' | 'worlds' = 'itinerary';
 let chatHistory: Array<{ role: 'user' | 'model'; text: string; model?: string }> = [
   {
     role: 'model',
@@ -237,6 +241,7 @@ export function renderMapExplorerPage(): string {
 
 export function renderAiStudioPage(): string {
   const tabs: Array<{ id: typeof activeAiTab; label: string }> = [
+    { id: 'itinerary', label: 'Trip Itinerary Builder' },
     { id: 'chat', label: 'Concierge & Search' },
     { id: 'voice', label: 'Live Voice, Translate & TTS' },
     { id: 'analyze', label: 'Analyze Docs / Photo / Video' },
@@ -268,8 +273,10 @@ export function renderAiStudioPage(): string {
 
       <div class="mt-6">
         ${
-          activeAiTab === 'chat'
-            ? `
+          activeAiTab === 'itinerary'
+            ? renderItineraryBuilderWidget()
+            : activeAiTab === 'chat'
+              ? `
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div class="lg:col-span-2 bg-white rounded-3xl border border-stone-200 p-5 flex flex-col h-[520px]">
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
@@ -721,9 +728,11 @@ export function bindSmartModuleEvents(root: HTMLElement) {
   });
 
   // 2. AI Studio Tabs & Actions
+  bindItineraryBuilderEvents(root);
+
   root.querySelectorAll('[data-ai-tab]').forEach((el) => {
     el.addEventListener('click', () => {
-      activeAiTab = (el.getAttribute('data-ai-tab') || 'chat') as typeof activeAiTab;
+      activeAiTab = (el.getAttribute('data-ai-tab') || 'itinerary') as typeof activeAiTab;
       notifyStore();
     });
   });

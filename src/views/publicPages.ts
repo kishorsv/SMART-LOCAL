@@ -23,6 +23,10 @@ import {
   renderStars,
   showToast,
 } from '../utils/ui.ts';
+import {
+  bindItineraryBuilderEvents,
+  renderItineraryBuilderWidget,
+} from './itineraryWidget.ts';
 import type { PageRoute } from '../types.ts';
 
 let semanticScores: Record<string, number> = {};
@@ -130,15 +134,19 @@ export function renderHomePage(): string {
           </div>
 
           <div class="mt-7 flex flex-wrap items-center gap-4 text-sm">
-            <button data-scroll-to="home-homestays" class="px-5 py-2.5 rounded-xl bg-[#D97736] hover:bg-[#c36629] text-white font-semibold transition-colors whitespace-nowrap">
-              Explore Featured Stays
+            <button data-scroll-to="home-itinerary" class="px-5 py-2.5 rounded-xl bg-[#D97736] hover:bg-[#c36629] text-white font-semibold transition-colors whitespace-nowrap">
+              Build Custom Itinerary
             </button>
+            <button data-scroll-to="home-homestays" class="text-emerald-50 hover:text-white font-medium underline decoration-white/40 underline-offset-4 whitespace-nowrap">
+              Featured Stays
+            </button>
+            <span aria-hidden="true" class="text-white/30">·</span>
             <button data-nav="map-explorer" class="text-emerald-50 hover:text-white font-medium underline decoration-white/40 underline-offset-4 whitespace-nowrap">
-              Open Interactive Map
+              Interactive Map
             </button>
             <span aria-hidden="true" class="text-white/30">·</span>
             <button data-launch-xr class="text-emerald-50 hover:text-white font-medium underline decoration-white/40 underline-offset-4 whitespace-nowrap">
-              Launch 3D Valley Showcase
+              3D Valley Showcase
             </button>
           </div>
         </div>
@@ -150,6 +158,8 @@ export function renderHomePage(): string {
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-6 overflow-x-auto">
         <div class="flex items-center gap-6 text-sm text-stone-600">
           <button data-scroll-to="home-destinations" class="hover:text-[#1E5631] font-medium transition-colors whitespace-nowrap shrink-0">Popular Destinations</button>
+          <span aria-hidden="true" class="text-stone-300">·</span>
+          <button data-scroll-to="home-itinerary" class="hover:text-[#1E5631] font-medium transition-colors whitespace-nowrap shrink-0">Trip Planner</button>
           <span aria-hidden="true" class="text-stone-300">·</span>
           <button data-scroll-to="home-homestays" class="hover:text-[#1E5631] font-medium transition-colors whitespace-nowrap shrink-0">Featured Homestays</button>
           <span aria-hidden="true" class="text-stone-300">·</span>
@@ -238,6 +248,28 @@ export function renderHomePage(): string {
           `;
           })
           .join('')}
+      </div>
+    </section>
+
+    <!-- Gemini-Powered Interactive Trip Itinerary Builder -->
+    <section id="home-itinerary" class="scroll-mt-20 bg-[#EEF3EC] border-t border-stone-200/80 py-16 lg:py-20">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-wrap items-end justify-between gap-4 mb-9">
+          <div class="max-w-2xl">
+            <p class="text-sm font-medium text-[#6B4F3B]">Gemini Interactive Trip Planner</p>
+            <h2 class="font-display headline-balance text-3xl sm:text-4xl font-semibold text-[#1A241E] mt-1">
+              Generate a Custom Day-by-Day Local Travel Schedule
+            </h2>
+            <p class="text-sm text-stone-600 mt-2 leading-relaxed">
+              Tailor your route across local waterfalls, village workshops, eco-homestays, and certified guides—complete with estimated budgets, insider host tips, and direct booking links.
+            </p>
+          </div>
+          <button data-nav="ai-studio" class="text-sm font-semibold text-[#1E5631] hover:underline whitespace-nowrap shrink-0">
+            Open Full Smart Tools Suite &rarr;
+          </button>
+        </div>
+
+        ${renderItineraryBuilderWidget()}
       </div>
     </section>
 
@@ -1461,6 +1493,8 @@ export function renderLegalPage(kind: 'privacy' | 'terms'): string {
 }
 
 export function bindPublicPageEvents(root: HTMLElement, onLaunchXr: () => void) {
+  bindItineraryBuilderEvents(root);
+
   root.querySelectorAll('[data-launch-xr]').forEach((el) => {
     el.addEventListener('click', () => onLaunchXr());
   });
