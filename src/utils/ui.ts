@@ -1,3 +1,9 @@
+import {
+  convertCurrency,
+  formatCurrencyCode,
+  getPortalDisplayCurrency,
+} from '../services/currencyService.ts';
+
 export function escapeHtml(input: unknown): string {
   return String(input ?? '')
     .replace(/&/g, '&amp;')
@@ -7,12 +13,10 @@ export function escapeHtml(input: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
-export function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-  }).format(Number(amount) || 0);
+export function formatCurrency(usdAmount: number, explicitCurrencyCode?: string): string {
+  const code = explicitCurrencyCode || getPortalDisplayCurrency();
+  const val = code === 'USD' ? Number(usdAmount) || 0 : convertCurrency(usdAmount, 'USD', code);
+  return formatCurrencyCode(val, code, code === 'USD' || code === 'INR' || code === 'JPY' || code === 'KRW' ? 0 : 2);
 }
 
 export function renderStars(rating: number): string {

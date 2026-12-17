@@ -69,6 +69,10 @@ export interface PortalState {
 
   user: UserProfile | null;
   authReady: boolean;
+  authBusy: boolean;
+  authError: string | null;
+  firestoreStatus: 'checking' | 'connected' | 'error';
+  firestoreMessage: string;
 
   destinations: Destination[];
   homestays: Homestay[];
@@ -129,6 +133,10 @@ export const appState: PortalState = {
 
   user: null,
   authReady: false,
+  authBusy: false,
+  authError: null,
+  firestoreStatus: 'checking',
+  firestoreMessage: 'Checking Cloud Firestore connection...',
 
   destinations: [...CURATED_DESTINATIONS],
   homestays: [...CURATED_HOMESTAYS],
@@ -179,6 +187,7 @@ export function navigate(route: PageRoute, selectedId: string | null = null) {
   appState.route = route;
   appState.selectedId = selectedId;
   appState.mobileMenuOpen = false;
+  appState.authError = null;
   if (route === 'destination-detail' && selectedId) {
     recordRecentlyViewed(selectedId);
   }

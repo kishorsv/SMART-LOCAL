@@ -15,7 +15,11 @@ import {
   type GenieWorldHandle,
   type LiveSessionHandle,
 } from '../services/aiService.ts';
-import { getWorkspaceAccessToken, signInWithGoogleWorkspace } from '../services/firebaseService.ts';
+import {
+  formatAuthErrorMessage,
+  getWorkspaceAccessToken,
+  signInWithGoogleWorkspace,
+} from '../services/firebaseService.ts';
 import {
   isMapsKeyAvailable,
   mountTourismMap,
@@ -38,7 +42,7 @@ import {
   saveTripSummaryToDrive,
   sendGmailMessage,
 } from '../services/workspaceService.ts';
-import { appState, notifyStore, refreshSignedInUserData } from '../state/store.ts';
+import { appState, navigate, notifyStore, refreshSignedInUserData } from '../state/store.ts';
 import {
   escapeHtml,
   formatCurrency,
@@ -48,12 +52,26 @@ import {
   showToast,
 } from '../utils/ui.ts';
 import {
+  bindCurrencyConverterEvents,
+  prefillCurrencyConverterFromUsd,
+  renderCurrencyConverterWidget,
+} from './currencyConverterWidget.ts';
+import {
   bindItineraryBuilderEvents,
   renderItineraryBuilderWidget,
 } from './itineraryWidget.ts';
 
 // Module-level interactive state for AI Studio & Map Explorer
-let activeAiTab: 'itinerary' | 'chat' | 'voice' | 'analyze' | 'media' | 'worlds' = 'itinerary';
+let activeAiTab: 'itinerary' | 'currency' | 'chat' | 'voice' | 'analyze' | 'media' | 'worlds' =
+  'itinerary';
+
+export function openCurrencyConverterTab(usdAmount?: number) {
+  if (typeof usdAmount === 'number' && Number.isFinite(usdAmount) && usdAmount > 0) {
+    prefillCurrencyConverterFromUsd(usdAmount, 'INR');
+  }
+  activeAiTab = 'currency';
+  navigate('ai-studio');
+}
 let chatHistory: Array<{ role: 'user' | 'model'; text: string; model?: string }> = [
   {
     role: 'model',
@@ -242,6 +260,7 @@ export function renderMapExplorerPage(): string {
 export function renderAiStudioPage(): string {
   const tabs: Array<{ id: typeof activeAiTab; label: string }> = [
     { id: 'itinerary', label: 'Trip Itinerary Builder' },
+    { id: 'currency', label: 'Currency Converter' },
     { id: 'chat', label: 'Concierge & Search' },
     { id: 'voice', label: 'Live Voice, Translate & TTS' },
     { id: 'analyze', label: 'Analyze Docs / Photo / Video' },
@@ -275,7 +294,9 @@ export function renderAiStudioPage(): string {
         ${
           activeAiTab === 'itinerary'
             ? renderItineraryBuilderWidget()
-            : activeAiTab === 'chat'
+            : activeAiTab === 'currency'
+              ? renderCurrencyConverterWidget()
+              : activeAiTab === 'chat'
               ? `
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div class="lg:col-span-2 bg-white rounded-3xl border border-stone-200 p-5 flex flex-col h-[520px]">
@@ -729,6 +750,7 @@ export function bindSmartModuleEvents(root: HTMLElement) {
 
   // 2. AI Studio Tabs & Actions
   bindItineraryBuilderEvents(root);
+  bindCurrencyConverterEvents(root);
 
   root.querySelectorAll('[data-ai-tab]').forEach((el) => {
     el.addEventListener('click', () => {
@@ -1034,7 +1056,7 @@ export function bindSmartModuleEvents(root: HTMLElement) {
       await refreshSignedInUserData();
       showToast('Google Workspace connected!', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Google Workspace sign-in failed.', 'error');
+      showToast(formatAuthErrorMessage(err), 'error');
     }
   });
 

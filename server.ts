@@ -108,6 +108,124 @@ async function startServer() {
     });
   });
 
+  // Real-time Tourism Exchange Rates Proxy (10-min cache + dual live upstream feeds)
+  interface CachedRatesPayload {
+    base: string;
+    rates: Record<string, number>;
+    provider: string;
+    updatedAtUtc: string;
+    fetchedAtMs: number;
+    live: boolean;
+  }
+
+  let cachedCurrencyRates: CachedRatesPayload | null = null;
+  const CURRENCY_CACHE_TTL_MS = 10 * 60 * 1000;
+  const FALLBACK_USD_RATES: Record<string, number> = {
+    USD: 1,
+    INR: 92.3,
+    EUR: 0.9336,
+    GBP: 0.7828,
+    AUD: 1.5527,
+    CAD: 1.4438,
+    JPY: 161.19,
+    SGD: 1.3017,
+    AED: 3.6725,
+    CHF: 0.8685,
+    MYR: 4.1825,
+    THB: 34.4,
+    NZD: 1.8739,
+    KRW: 1344.58,
+  };
+
+  async function fetchLiveUsdRates(): Promise<CachedRatesPayload> {
+    const controller1 = new AbortController();
+    const timer1 = setTimeout(() => controller1.abort(), 5000);
+    try {
+      const r1 = await fetch('https://open.er-api.com/v6/latest/USD', { signal: controller1.signal });
+      if (r1.ok) {
+        const data = (await r1.json()) as {
+          result?: string;
+          time_last_update_utc?: string;
+          rates?: Record<string, number>;
+        };
+        if (data?.rates && typeof data.rates.INR === 'number') {
+          return {
+            base: 'USD',
+            rates: { ...data.rates, USD: 1 },
+            provider: 'ExchangeRate-API (Live)',
+            updatedAtUtc: data.time_last_update_utc || new Date().toUTCString(),
+            fetchedAtMs: Date.now(),
+            live: true,
+          };
+        }
+      }
+    } catch {
+      // Fall through to secondary live provider
+    } finally {
+      clearTimeout(timer1);
+    }
+
+    const controller2 = new AbortController();
+    const timer2 = setTimeout(() => controller2.abort(), 5000);
+    try {
+      const r2 = await fetch('https://api.frankfurter.dev/v1/latest?base=USD', { signal: controller2.signal });
+      if (r2.ok) {
+        const data = (await r2.json()) as {
+          date?: string;
+          rates?: Record<string, number>;
+        };
+        if (data?.rates && typeof data.rates.INR === 'number') {
+          return {
+            base: 'USD',
+            rates: { ...FALLBACK_USD_RATES, ...data.rates, USD: 1 },
+            provider: 'Frankfurter / ECB (Live)',
+            updatedAtUtc: data.date ? `${data.date} (ECB Reference)` : new Date().toUTCString(),
+            fetchedAtMs: Date.now(),
+            live: true,
+          };
+        }
+      }
+    } catch {
+      // Fall through to cache / baseline
+    } finally {
+      clearTimeout(timer2);
+    }
+
+    if (cachedCurrencyRates) {
+      return {
+        ...cachedCurrencyRates,
+        live: false,
+      };
+    }
+
+    return {
+      base: 'USD',
+      rates: { ...FALLBACK_USD_RATES },
+      provider: 'Offline Reference Rates',
+      updatedAtUtc: new Date().toUTCString(),
+      fetchedAtMs: Date.now(),
+      live: false,
+    };
+  }
+
+  app.get('/api/currency/rates', async (req, res) => {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const cacheValid =
+      cachedCurrencyRates &&
+      cachedCurrencyRates.live &&
+      Date.now() - cachedCurrencyRates.fetchedAtMs < CURRENCY_CACHE_TTL_MS;
+
+    if (!forceRefresh && cacheValid && cachedCurrencyRates) {
+      return res.json(cachedCurrencyRates);
+    }
+
+    const payload = await fetchLiveUsdRates();
+    if (payload.live || !cachedCurrencyRates) {
+      cachedCurrencyRates = payload;
+    }
+    res.json(payload);
+  });
+
   // 0. Structured Custom Local Trip Itinerary Builder (Gemini Interactions API)
   app.post('/api/gemini/itinerary', async (req, res) => {
     try {

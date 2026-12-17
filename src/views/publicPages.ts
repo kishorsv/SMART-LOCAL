@@ -22,6 +22,11 @@ import {
   openBookingQrModal,
 } from '../utils/bookingQr.ts';
 import {
+  convertCurrency,
+  formatCurrencyCode,
+  getPortalDisplayCurrency,
+} from '../services/currencyService.ts';
+import {
   escapeHtml,
   formatCurrency,
   readFileAsBase64,
@@ -29,13 +34,20 @@ import {
   showToast,
 } from '../utils/ui.ts';
 import {
+  bindCurrencyConverterEvents,
+  renderCurrencyConverterWidget,
+  renderPortalCurrencyBar,
+} from './currencyConverterWidget.ts';
+import {
   bindItineraryBuilderEvents,
   renderItineraryBuilderWidget,
 } from './itineraryWidget.ts';
+import { openCurrencyConverterTab } from './smartModules.ts';
 import type { PageRoute } from '../types.ts';
 
 let semanticScores: Record<string, number> = {};
 let semanticLoading = false;
+let showInlineConverter = false;
 
 function allLocations(): string[] {
   const set = new Set<string>();
@@ -409,6 +421,8 @@ export function renderHomePage(): string {
           </button>
         </div>
 
+        ${renderPortalCurrencyBar('Artisan Workshops, Crafts & Homestays')}
+
         <div class="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           ${featuredExps
             .map(
@@ -567,7 +581,7 @@ export function renderHomePage(): string {
             <h2 class="font-display text-2xl sm:text-3xl font-semibold text-[#1A241E] mt-1">Plan Routes, Sync Trips &amp; Preview in 3D</h2>
           </div>
         </div>
-        <div class="mt-6 grid grid-cols-1 md:grid-cols-4 gap-5">
+        <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
           <button data-nav="map-explorer" class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
             <div class="text-xs font-semibold text-[#1E5631]">Google Maps</div>
             <h3 class="font-display text-lg font-semibold mt-1 text-[#1A241E]">Interactive Map &amp; Routes</h3>
@@ -577,6 +591,11 @@ export function renderHomePage(): string {
             <div class="text-xs font-semibold text-[#D97736]">Gemini AI</div>
             <h3 class="font-display text-lg font-semibold mt-1 text-[#1A241E]">AI Concierge &amp; Studio</h3>
             <p class="text-xs text-stone-600 mt-1.5 leading-relaxed">Live voice translation, grounded itineraries, audio guides, brochure analysis, and creative media.</p>
+          </button>
+          <button data-open-currency-tool class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
+            <div class="text-xs font-semibold text-[#1E5631]">Live FX Rates</div>
+            <h3 class="font-display text-lg font-semibold mt-1 text-[#1A241E]">Local Currency Converter</h3>
+            <p class="text-xs text-stone-600 mt-1.5 leading-relaxed">Convert craft market INR prices and homestay stays at real-time market exchange rates.</p>
           </button>
           <button data-nav="workspace-hub" class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
             <div class="text-xs font-semibold text-[#6B4F3B]">Google Workspace</div>
@@ -767,7 +786,22 @@ export function renderHomestaysPage(): string {
           <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#6B4F3B]">Eco-Accommodations</p>
           <h1 class="font-display text-4xl font-semibold text-[#1A241E] mt-1">Local Homestays &amp; Farmstays</h1>
         </div>
+        <button
+          type="button"
+          data-toggle-inline-converter
+          class="px-4 py-2 rounded-xl border border-[#1E5631] text-[#1E5631] hover:bg-emerald-50 text-xs font-semibold transition-colors whitespace-nowrap"
+        >
+          ${showInlineConverter ? 'Hide Currency Converter' : 'Inline Currency Converter'}
+        </button>
       </div>
+
+      ${renderPortalCurrencyBar('Local Eco-Homestays')}
+
+      ${
+        showInlineConverter
+          ? `<div class="mt-6">${renderCurrencyConverterWidget()}</div>`
+          : ''
+      }
 
       <!-- Filter Bar -->
       <div class="mt-6 bg-white rounded-2xl border border-stone-200 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
@@ -872,8 +906,14 @@ export function renderHomestayDetailPage(): string {
               <div class="text-sm text-stone-500 mt-1">${escapeHtml(h.address)}</div>
             </div>
             <div class="text-right">
-              <div class="font-mono text-2xl font-semibold text-[#1E5631]">${formatCurrency(h.pricePerNight)} <span class="text-xs font-sans text-stone-500">/ night</span></div>
-              <div class="text-xs font-mono text-stone-600 mt-0.5">★ ${h.rating.toFixed(1)} • Max ${h.guestCapacity} guests</div>
+              <div class="font-mono tabular-nums text-2xl font-semibold text-[#1E5631]">${formatCurrency(h.pricePerNight)} <span class="text-xs font-sans text-stone-500">/ night</span></div>
+              <div class="text-xs font-mono tabular-nums text-stone-500 mt-0.5">
+                ${
+                  getPortalDisplayCurrency() === 'INR'
+                    ? `Base tariff: ${formatCurrencyCode(h.pricePerNight, 'USD')} · ★ ${h.rating.toFixed(1)} · Max ${h.guestCapacity} guests`
+                    : `≈ ${formatCurrencyCode(convertCurrency(h.pricePerNight, 'USD', 'INR'), 'INR')} local · ★ ${h.rating.toFixed(1)} · Max ${h.guestCapacity} guests`
+                }
+              </div>
             </div>
           </div>
 
@@ -885,6 +925,9 @@ export function renderHomestayDetailPage(): string {
             </button>
             <button data-qr-homestay="${escapeHtml(h.id)}" class="px-5 py-3 rounded-xl border border-[#1E5631] text-[#1E5631] hover:bg-emerald-50 text-sm font-semibold">
               Instant Booking QR
+            </button>
+            <button data-convert-usd="${h.pricePerNight}" class="px-5 py-3 rounded-xl border border-stone-300 text-sm font-semibold hover:bg-stone-50">
+              Convert Stay Rate
             </button>
             <button data-toggle-wish-home="${escapeHtml(h.id)}" class="px-5 py-3 rounded-xl border border-stone-300 text-sm font-semibold hover:bg-stone-50">
               ${saved ? 'Saved in Wishlist' : 'Save to Wishlist'}
@@ -1102,9 +1145,28 @@ export function renderExperiencesPage(): string {
 
   return `
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#6B4F3B]">Local Economy &amp; Culture</p>
-      <h1 class="font-display text-4xl font-semibold text-[#1A241E] mt-1">Cultural Experiences &amp; Local Businesses</h1>
-      <p class="text-sm text-stone-600 mt-2 max-w-2xl">Support village potters, handloom weavers, farm-to-leaf kitchens, folk music circles, and ethical handicraft cooperatives directly.</p>
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#6B4F3B]">Local Economy &amp; Culture</p>
+          <h1 class="font-display text-4xl font-semibold text-[#1A241E] mt-1">Cultural Experiences &amp; Local Businesses</h1>
+          <p class="text-sm text-stone-600 mt-2 max-w-2xl">Support village potters, handloom weavers, farm-to-leaf kitchens, folk music circles, and ethical handicraft cooperatives directly.</p>
+        </div>
+        <button
+          type="button"
+          data-toggle-inline-converter
+          class="px-4 py-2 rounded-xl border border-[#1E5631] text-[#1E5631] hover:bg-emerald-50 text-xs font-semibold transition-colors whitespace-nowrap"
+        >
+          ${showInlineConverter ? 'Hide Currency Converter' : 'Inline Currency Converter'}
+        </button>
+      </div>
+
+      ${renderPortalCurrencyBar('Artisan Workshops & Local Craft Shops')}
+
+      ${
+        showInlineConverter
+          ? `<div class="mt-6">${renderCurrencyConverterWidget()}</div>`
+          : ''
+      }
 
       <div class="mt-6 flex flex-wrap gap-2 border-b border-stone-200 pb-4">
         ${cats
@@ -1179,8 +1241,14 @@ export function renderBusinessDetailPage(): string {
               <div class="text-sm text-stone-500 mt-1">${escapeHtml(e.address)}</div>
             </div>
             <div class="text-right">
-              <div class="font-mono text-2xl font-semibold text-[#1E5631]">${formatCurrency(e.pricing)} <span class="text-xs font-sans text-stone-500">/ guest</span></div>
-              <div class="text-xs font-mono text-stone-600">★ ${e.rating.toFixed(1)} (${e.reviewCount} ratings)</div>
+              <div class="font-mono tabular-nums text-2xl font-semibold text-[#1E5631]">${formatCurrency(e.pricing)} <span class="text-xs font-sans text-stone-500">/ guest</span></div>
+              <div class="text-xs font-mono tabular-nums text-stone-500">
+                ${
+                  getPortalDisplayCurrency() === 'INR'
+                    ? `Base tariff: ${formatCurrencyCode(e.pricing, 'USD')} · ★ ${e.rating.toFixed(1)} (${e.reviewCount})`
+                    : `≈ ${formatCurrencyCode(convertCurrency(e.pricing, 'USD', 'INR'), 'INR')} local · ★ ${e.rating.toFixed(1)} (${e.reviewCount})`
+                }
+              </div>
             </div>
           </div>
 
@@ -1200,6 +1268,9 @@ export function renderBusinessDetailPage(): string {
           <div class="mt-6 flex flex-wrap gap-3">
             <button data-book-exp="${escapeHtml(e.id)}" class="px-6 py-3 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm">
               Book Cultural Session
+            </button>
+            <button data-convert-usd="${e.pricing}" class="px-5 py-3 rounded-xl border border-[#1E5631] text-[#1E5631] hover:bg-emerald-50 text-sm font-semibold">
+              Convert Workshop Fee
             </button>
             <button data-toggle-wish-exp="${escapeHtml(e.id)}" class="px-5 py-3 rounded-xl border border-stone-300 text-sm font-semibold hover:bg-stone-50">
               ${isWishlisted(e.id) ? 'Saved in Wishlist' : 'Save to Wishlist'}
@@ -1513,6 +1584,21 @@ export function renderLegalPage(kind: 'privacy' | 'terms'): string {
 
 export function bindPublicPageEvents(root: HTMLElement, onLaunchXr: () => void) {
   bindItineraryBuilderEvents(root);
+  bindCurrencyConverterEvents(root, () => openCurrencyConverterTab());
+
+  root.querySelectorAll('[data-toggle-inline-converter]').forEach((el) => {
+    el.addEventListener('click', () => {
+      showInlineConverter = !showInlineConverter;
+      notifyStore();
+    });
+  });
+
+  root.querySelectorAll('[data-convert-usd]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const amount = Number(el.getAttribute('data-convert-usd') || 0);
+      openCurrencyConverterTab(amount);
+    });
+  });
 
   root.querySelectorAll('[data-launch-xr]').forEach((el) => {
     el.addEventListener('click', () => onLaunchXr());

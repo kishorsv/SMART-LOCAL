@@ -144,17 +144,79 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-export async function testFirestoreConnection(): Promise<boolean> {
+let explicitAuthInFlight = false;
+const pendingProfileSyncs = new Map<string, Promise<UserProfile>>();
+
+export function isExplicitAuthInFlight(): boolean {
+  return explicitAuthInFlight;
+}
+
+export function getFirebaseProjectInfo() {
+  return {
+    projectId: firebaseConfig.projectId,
+    databaseId: DATABASE_ID,
+    authDomain: firebaseConfig.authDomain,
+  };
+}
+
+export function formatAuthErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || 'Authentication failed.');
+  if (raw.includes('auth/popup-blocked')) {
+    return 'Browser blocked the Google sign-in popup. Please allow popups for this site (or open the app in a new tab) and try again.';
+  }
+  if (raw.includes('auth/popup-closed-by-user') || raw.includes('auth/cancelled-popup-request')) {
+    return 'Google sign-in window was closed before completing. Click Continue with Google to try again.';
+  }
+  if (raw.includes('auth/unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `Domain "${host}" is not authorized in Firebase Auth. Add it under Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
+  if (raw.includes('auth/operation-not-allowed') || raw.includes('OPERATION_NOT_ALLOWED')) {
+    return 'Email/Password sign-up is not enabled in Firebase Authentication yet. Please use "Continue with Google" above, or enable Email/Password under Firebase Console → Authentication → Sign-in method.';
+  }
+  if (raw.includes('auth/email-already-in-use')) {
+    return 'An account with this email already exists. Please sign in instead.';
+  }
+  if (raw.includes('auth/invalid-credential') || raw.includes('auth/wrong-password') || raw.includes('auth/user-not-found')) {
+    return 'Invalid email or password. If you previously signed up with Google, use Sign in with Google.';
+  }
+  if (raw.includes('auth/network-request-failed')) {
+    return 'Network error while reaching Firebase Authentication. Check your internet connection and retry.';
+  }
+  if (raw.includes('Missing or insufficient permissions') || raw.includes('PERMISSION_DENIED')) {
+    return 'Firestore database rules rejected writing your user profile. Check Firebase Firestore rules or sign in with a verified Google account.';
+  }
+  if (raw.startsWith('{') && raw.includes('"operationType"')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string; path?: string };
+      return parsed.error || `Database sync error on ${parsed.path || 'users'}.`;
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
+export async function testFirestoreConnection(): Promise<{ connected: boolean; detail: string }> {
   try {
     await getDoc(doc(db, 'test', 'connection'));
-    return true;
+    return {
+      connected: true,
+      detail: `Cloud Firestore ready (${firebaseConfig.projectId} / ${DATABASE_ID})`,
+    };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes('client is offline') || msg.includes('Failed to get document')) {
+    if (msg.includes('client is offline') || msg.includes('Failed to get document') || msg.includes('network')) {
       console.warn('Firestore connection check warning:', msg);
-      return false;
+      return {
+        connected: false,
+        detail: `Could not reach Cloud Firestore (${msg}).`,
+      };
     }
-    return true;
+    return {
+      connected: true,
+      detail: `Cloud Firestore reachable (${firebaseConfig.projectId})`,
+    };
   }
 }
 
@@ -176,45 +238,98 @@ export async function checkIsAdmin(user: User | null): Promise<boolean> {
 export async function ensureUserProfile(
   user: User,
   preferredRole: 'tourist' | 'owner' = 'tourist',
-  extra?: Partial<UserProfile>
+  extra?: Partial<UserProfile>,
+  options?: { forceRoleUpdate?: boolean }
 ): Promise<UserProfile> {
-  const ref = doc(db, 'users', user.uid);
-  try {
-    const snap = await getDoc(ref);
-    const isAdmin = await checkIsAdmin(user);
-    if (snap.exists()) {
-      const data = snap.data() as UserProfile;
-      return { ...data, uid: user.uid, isAdmin };
+  const existingInFlight = pendingProfileSyncs.get(user.uid);
+  if (existingInFlight && !options?.forceRoleUpdate) {
+    return existingInFlight;
+  }
+
+  const run = (async (): Promise<UserProfile> => {
+    if (existingInFlight) {
+      await existingInFlight.catch(() => {});
     }
-    const profile: UserProfile = {
-      uid: user.uid,
-      displayName: (extra?.displayName || user.displayName || user.email?.split('@')[0] || 'Traveler').slice(0, 120),
-      email: (user.email || '').slice(0, 180),
-      role: preferredRole,
-      phone: extra?.phone || '',
-      location: extra?.location || '',
-      bio: extra?.bio || '',
-      businessName: extra?.businessName || '',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-    await setDoc(ref, profile);
-    await createNotification({
-      userId: user.uid,
-      type: 'registration',
-      title: 'Welcome to Smart Local Tourism Business Portal',
-      message: `Your ${preferredRole === 'owner' ? 'Business Owner' : 'Tourist'} account is ready.`,
-      read: false,
-    });
-    return { ...profile, isAdmin };
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
+    const ref = doc(db, 'users', user.uid);
+    try {
+      const [snap, isAdmin] = await Promise.all([getDoc(ref), checkIsAdmin(user)]);
+      if (snap.exists()) {
+        const data = snap.data() as UserProfile;
+        if (options?.forceRoleUpdate) {
+          const patch: Record<string, unknown> = {};
+          if (preferredRole && preferredRole !== data.role) patch.role = preferredRole;
+          if (extra?.businessName && extra.businessName.trim() && extra.businessName.trim() !== data.businessName) {
+            patch.businessName = extra.businessName.trim().slice(0, 140);
+          }
+          if (extra?.phone && extra.phone.trim() && extra.phone.trim() !== data.phone) {
+            patch.phone = extra.phone.trim().slice(0, 40);
+          }
+          if (extra?.displayName && extra.displayName.trim() && extra.displayName.trim() !== data.displayName) {
+            patch.displayName = extra.displayName.trim().slice(0, 120);
+          }
+          if (Object.keys(patch).length > 0) {
+            patch.uid = user.uid;
+            patch.updatedAt = serverTimestamp();
+            await updateDoc(ref, patch);
+            return { ...data, ...patch, uid: user.uid, isAdmin } as UserProfile;
+          }
+        }
+        return { ...data, uid: user.uid, isAdmin };
+      }
+
+      const fallbackEmail = (
+        user.email ||
+        user.providerData?.find((p) => p.email)?.email ||
+        `${user.uid}@users.local`
+      ).slice(0, 200);
+      const safeDisplayName = (
+        extra?.displayName?.trim() ||
+        user.displayName?.trim() ||
+        fallbackEmail.split('@')[0] ||
+        'Traveler'
+      ).slice(0, 120);
+
+      const profile: UserProfile = {
+        uid: user.uid,
+        displayName: safeDisplayName,
+        email: fallbackEmail,
+        role: preferredRole,
+        phone: (extra?.phone || '').trim().slice(0, 40),
+        location: (extra?.location || '').trim().slice(0, 140),
+        bio: (extra?.bio || '').trim().slice(0, 600),
+        businessName: (extra?.businessName || '').trim().slice(0, 140),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(ref, profile);
+      await createNotification({
+        userId: user.uid,
+        type: 'registration',
+        title: 'Welcome to Smart Local Tourism Business Portal',
+        message: `Your ${preferredRole === 'owner' ? 'Business Owner' : 'Tourist'} account is synced with Cloud Firestore.`,
+        read: false,
+      });
+      return { ...profile, isAdmin };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
+    }
+  })();
+
+  pendingProfileSyncs.set(user.uid, run);
+  try {
+    return await run;
+  } finally {
+    if (pendingProfileSyncs.get(user.uid) === run) {
+      pendingProfileSyncs.delete(user.uid);
+    }
   }
 }
 
 export async function signInWithGoogleWorkspace(
   preferredRole: 'tourist' | 'owner' = 'tourist',
-  requestWorkspaceScopes = true
+  requestWorkspaceScopes = false,
+  extra?: Partial<UserProfile>,
+  options?: { forceRoleUpdate?: boolean }
 ): Promise<{ user: User; profile: UserProfile; hasWorkspaceToken: boolean }> {
   const provider = new GoogleAuthProvider();
   if (requestWorkspaceScopes) {
@@ -223,18 +338,26 @@ export async function signInWithGoogleWorkspace(
     }
   }
   provider.setCustomParameters({ prompt: 'select_account' });
-  const result = await signInWithPopup(auth, provider);
-  const credential = GoogleAuthProvider.credentialFromResult(result);
-  if (credential?.accessToken) {
-    workspaceAccessToken = credential.accessToken;
-    workspaceTokenExpiresAt = Date.now() + 50 * 60 * 1000;
+
+  explicitAuthInFlight = true;
+  try {
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (requestWorkspaceScopes && credential?.accessToken) {
+      workspaceAccessToken = credential.accessToken;
+      workspaceTokenExpiresAt = Date.now() + 50 * 60 * 1000;
+    }
+    const profile = await ensureUserProfile(result.user, preferredRole, extra, {
+      forceRoleUpdate: options?.forceRoleUpdate ?? false,
+    });
+    return {
+      user: result.user,
+      profile,
+      hasWorkspaceToken: Boolean(workspaceAccessToken),
+    };
+  } finally {
+    explicitAuthInFlight = false;
   }
-  const profile = await ensureUserProfile(result.user, preferredRole);
-  return {
-    user: result.user,
-    profile,
-    hasWorkspaceToken: Boolean(workspaceAccessToken),
-  };
 }
 
 export async function registerWithEmail(params: {
@@ -245,20 +368,35 @@ export async function registerWithEmail(params: {
   phone?: string;
   businessName?: string;
 }): Promise<{ user: User; profile: UserProfile }> {
-  const cred = await createUserWithEmailAndPassword(auth, params.email.trim(), params.password);
-  await updateProfile(cred.user, { displayName: params.displayName.trim() });
-  const profile = await ensureUserProfile(cred.user, params.role, {
-    displayName: params.displayName.trim(),
-    phone: params.phone?.trim(),
-    businessName: params.businessName?.trim(),
-  });
-  return { user: cred.user, profile };
+  explicitAuthInFlight = true;
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, params.email.trim(), params.password);
+    await updateProfile(cred.user, { displayName: params.displayName.trim() });
+    const profile = await ensureUserProfile(
+      cred.user,
+      params.role,
+      {
+        displayName: params.displayName.trim(),
+        phone: params.phone?.trim(),
+        businessName: params.businessName?.trim(),
+      },
+      { forceRoleUpdate: true }
+    );
+    return { user: cred.user, profile };
+  } finally {
+    explicitAuthInFlight = false;
+  }
 }
 
 export async function loginWithEmail(email: string, password: string): Promise<{ user: User; profile: UserProfile }> {
-  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-  const profile = await ensureUserProfile(cred.user, 'tourist');
-  return { user: cred.user, profile };
+  explicitAuthInFlight = true;
+  try {
+    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    const profile = await ensureUserProfile(cred.user, 'tourist');
+    return { user: cred.user, profile };
+  } finally {
+    explicitAuthInFlight = false;
+  }
 }
 
 export async function resetUserPassword(email: string): Promise<void> {

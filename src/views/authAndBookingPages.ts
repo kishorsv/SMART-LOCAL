@@ -1,6 +1,7 @@
 import { SPECIAL_OFFERS } from '../data/catalog.ts';
 import {
   createBookingWithTestPayment,
+  formatAuthErrorMessage,
   loginWithEmail,
   registerWithEmail,
   resetUserPassword,
@@ -23,6 +24,11 @@ import {
   toggleWishlistItem,
 } from '../state/store.ts';
 import {
+  convertCurrency,
+  formatCurrencyCode,
+  getPortalDisplayCurrency,
+} from '../services/currencyService.ts';
+import {
   escapeHtml,
   formatCurrency,
   GOOGLE_LOGO_SVG,
@@ -31,72 +37,96 @@ import {
   showToast,
   statusColorClass,
 } from '../utils/ui.ts';
+import {
+  bindCurrencyConverterEvents,
+  renderPortalCurrencyBar,
+} from './currencyConverterWidget.ts';
+import { openCurrencyConverterTab } from './smartModules.ts';
 import type { PaymentMethod } from '../types.ts';
 
 let authSelectedRole: 'tourist' | 'owner' = 'tourist';
 let showForgotForm = false;
+let regBusinessDraft = '';
+let regPhoneDraft = '';
+
+function renderAuthErrorBanner(): string {
+  if (!appState.authError) return '';
+  return `
+    <div role="alert" class="mt-4 rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-900 leading-relaxed">
+      <strong class="block font-semibold text-rose-950 mb-0.5">Sign-in notice</strong>
+      <span>${escapeHtml(appState.authError)}</span>
+    </div>
+  `;
+}
 
 export function renderLoginPage(): string {
+  const busy = appState.authBusy;
   return `
     <div class="max-w-md mx-auto px-4 py-14">
       <div class="bg-white rounded-3xl border border-stone-200 p-7 shadow-xs">
         <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#6B4F3B]">Welcome Back</p>
         <h1 class="font-display text-3xl font-semibold text-[#1A241E] mt-1">Sign In to Portal</h1>
-        <p class="text-sm text-stone-600 mt-1.5">Access your bookings, wishlists, business dashboard, and Google Workspace trip sync.</p>
+        <p class="text-sm text-stone-600 mt-1.5">Access your bookings, wishlists, business dashboard, and saved travel plans in Cloud Firestore.</p>
 
-        <div class="mt-6">
-          <button id="btn-google-login" type="button" class="google-signin-btn w-full">
+        ${renderAuthErrorBanner()}
+
+        <div class="mt-6 space-y-3">
+          <button id="btn-google-login" type="button" ${busy ? 'disabled' : ''} class="google-signin-btn w-full disabled:opacity-60">
             ${GOOGLE_LOGO_SVG}
-            <span>Sign in with Google</span>
+            <span>${busy ? 'Signing in...' : 'Sign in with Google'}</span>
           </button>
-          <p class="text-[11px] text-stone-500 text-center mt-2">
-            Recommended — enables instant Google Calendar, Docs, Sheets, Gmail &amp; Drive trip sync.
-          </p>
+
+          <label class="flex items-start gap-2.5 rounded-xl bg-[#F8FAF7] border border-stone-200/80 px-3 py-2.5 text-xs text-stone-600 cursor-pointer">
+            <input id="login-workspace-toggle" type="checkbox" class="mt-0.5 accent-[#1E5631]" />
+            <span>Also request Google Workspace permissions (Calendar, Docs, Drive &amp; Gmail sync). Leave unchecked if you only need portal &amp; database sign-in.</span>
+          </label>
         </div>
 
-        <div class="my-6 flex items-center gap-3 text-xs text-stone-400">
-          <div class="flex-1 h-px bg-stone-200"></div>
-          <span>OR WITH EMAIL</span>
-          <div class="flex-1 h-px bg-stone-200"></div>
-        </div>
+        <details class="mt-6 pt-5 border-t border-stone-200 text-sm">
+          <summary class="cursor-pointer text-xs font-semibold text-stone-600 hover:text-[#1E5631] select-none">
+            Sign in with Email &amp; Password (if enabled in Firebase Console)
+          </summary>
 
-        ${
-          showForgotForm
-            ? `
-            <form id="forgot-password-form" class="space-y-4">
-              <div>
-                <label class="block text-xs font-semibold text-stone-600 mb-1">Account Email</label>
-                <input name="email" type="email" required placeholder="you@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-              </div>
-              <button type="submit" class="w-full py-2.5 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm">
-                Send Password Reset Email
-              </button>
-              <button type="button" id="toggle-forgot-btn" class="w-full text-xs font-semibold text-stone-600 hover:underline">
-                Back to Email Login
-              </button>
-            </form>
-            `
-            : `
-            <form id="email-login-form" class="space-y-4">
-              <div>
-                <label class="block text-xs font-semibold text-stone-600 mb-1">Email Address</label>
-                <input name="email" type="email" required placeholder="traveler@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-stone-600 mb-1">Password</label>
-                <input name="password" type="password" required minlength="6" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-              </div>
-              <div class="flex justify-end">
-                <button type="button" id="toggle-forgot-btn" class="text-xs font-semibold text-[#1E5631] hover:underline">
-                  Forgot password?
-                </button>
-              </div>
-              <button type="submit" class="w-full py-2.5 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm">
-                Sign In
-              </button>
-            </form>
-            `
-        }
+          <div class="mt-4">
+            ${
+              showForgotForm
+                ? `
+                <form id="forgot-password-form" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-stone-600 mb-1">Account Email</label>
+                    <input name="email" type="email" required placeholder="you@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                  </div>
+                  <button type="submit" ${busy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm disabled:opacity-60">
+                    Send Password Reset Email
+                  </button>
+                  <button type="button" id="toggle-forgot-btn" class="w-full text-xs font-semibold text-stone-600 hover:underline">
+                    Back to Email Login
+                  </button>
+                </form>
+                `
+                : `
+                <form id="email-login-form" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-stone-600 mb-1">Email Address</label>
+                    <input name="email" type="email" required placeholder="traveler@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-stone-600 mb-1">Password</label>
+                    <input name="password" type="password" required minlength="6" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                  </div>
+                  <div class="flex justify-end">
+                    <button type="button" id="toggle-forgot-btn" class="text-xs font-semibold text-[#1E5631] hover:underline">
+                      Forgot password?
+                    </button>
+                  </div>
+                  <button type="submit" ${busy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm disabled:opacity-60">
+                    Sign In with Email
+                  </button>
+                </form>
+                `
+            }
+          </div>
+        </details>
 
         <p class="mt-6 text-center text-xs text-stone-600">
           New to Smart Local Tourism Portal?
@@ -108,12 +138,13 @@ export function renderLoginPage(): string {
 }
 
 export function renderRegisterPage(): string {
+  const busy = appState.authBusy;
   return `
     <div class="max-w-lg mx-auto px-4 py-14">
       <div class="bg-white rounded-3xl border border-stone-200 p-7 shadow-xs">
         <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#6B4F3B]">Join the Community</p>
         <h1 class="font-display text-3xl font-semibold text-[#1A241E] mt-1">Create Your Account</h1>
-        <p class="text-sm text-stone-600 mt-1.5">Choose whether you are traveling or registering a local homestay, guide service, or cultural business.</p>
+        <p class="text-sm text-stone-600 mt-1.5">Choose your account type and sign up with Google. Your profile is created directly in Cloud Firestore.</p>
 
         <!-- Role Selector -->
         <div class="mt-5 grid grid-cols-2 gap-3">
@@ -135,50 +166,72 @@ export function renderRegisterPage(): string {
           </button>
         </div>
 
-        <div class="mt-5">
-          <button id="btn-google-register" type="button" class="google-signin-btn w-full">
-            ${GOOGLE_LOGO_SVG}
-            <span>Continue with Google as ${authSelectedRole === 'owner' ? 'Business Owner' : 'Tourist'}</span>
-          </button>
-        </div>
-
-        <div class="my-5 flex items-center gap-3 text-xs text-stone-400">
-          <div class="flex-1 h-px bg-stone-200"></div>
-          <span>OR REGISTER WITH EMAIL</span>
-          <div class="flex-1 h-px bg-stone-200"></div>
-        </div>
-
-        <form id="email-register-form" class="space-y-3.5">
-          <div>
-            <label class="block text-xs font-semibold text-stone-600 mb-1">Full Name</label>
-            <input name="displayName" required placeholder="Priya Nair" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-          </div>
+        <div class="mt-4 space-y-3">
           ${
             authSelectedRole === 'owner'
               ? `<div>
-                  <label class="block text-xs font-semibold text-stone-600 mb-1">Business / Homestay Name</label>
-                  <input name="businessName" required placeholder="Cedar Ridge Homestay" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                  <label class="block text-xs font-semibold text-stone-600 mb-1">Business / Homestay Name (optional)</label>
+                  <input id="reg-business-name" value="${escapeHtml(regBusinessDraft)}" placeholder="Cedar Ridge Homestay" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
                 </div>`
               : ''
           }
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-semibold text-stone-600 mb-1">Email</label>
-              <input name="email" type="email" required placeholder="you@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-stone-600 mb-1">Phone (optional)</label>
-              <input name="phone" placeholder="+91 98450 00000" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-            </div>
-          </div>
           <div>
-            <label class="block text-xs font-semibold text-stone-600 mb-1">Password (min 6 chars)</label>
-            <input name="password" type="password" required minlength="6" placeholder="Create a strong password" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+            <label class="block text-xs font-semibold text-stone-600 mb-1">Phone Number (optional)</label>
+            <input id="reg-phone" value="${escapeHtml(regPhoneDraft)}" placeholder="+91 98450 00000" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
           </div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm">
-            Create ${authSelectedRole === 'owner' ? 'Business Owner' : 'Tourist'} Account
+        </div>
+
+        ${renderAuthErrorBanner()}
+
+        <div class="mt-5 space-y-3">
+          <button id="btn-google-register" type="button" ${busy ? 'disabled' : ''} class="google-signin-btn w-full disabled:opacity-60">
+            ${GOOGLE_LOGO_SVG}
+            <span>${busy ? 'Creating account...' : `Continue with Google as ${authSelectedRole === 'owner' ? 'Business Owner' : 'Tourist'}`}</span>
           </button>
-        </form>
+
+          <label class="flex items-start gap-2.5 rounded-xl bg-[#F8FAF7] border border-stone-200/80 px-3 py-2.5 text-xs text-stone-600 cursor-pointer">
+            <input id="reg-workspace-toggle" type="checkbox" class="mt-0.5 accent-[#1E5631]" />
+            <span>Also authorize Google Workspace sync (Calendar, Docs, Drive &amp; Gmail). Optional — leave unchecked for quick portal registration.</span>
+          </label>
+        </div>
+
+        <details class="mt-6 pt-5 border-t border-stone-200 text-sm">
+          <summary class="cursor-pointer text-xs font-semibold text-stone-600 hover:text-[#1E5631] select-none">
+            Optional: Register with Email &amp; Password (requires Email/Password enabled in Firebase Auth)
+          </summary>
+
+          <form id="email-register-form" class="mt-4 space-y-3.5">
+            <div>
+              <label class="block text-xs font-semibold text-stone-600 mb-1">Full Name</label>
+              <input name="displayName" required placeholder="Priya Nair" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+            </div>
+            ${
+              authSelectedRole === 'owner'
+                ? `<div>
+                    <label class="block text-xs font-semibold text-stone-600 mb-1">Business / Homestay Name</label>
+                    <input name="businessName" required placeholder="Cedar Ridge Homestay" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                  </div>`
+                : ''
+            }
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-stone-600 mb-1">Email</label>
+                <input name="email" type="email" required placeholder="you@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-stone-600 mb-1">Phone (optional)</label>
+                <input name="phone" placeholder="+91 98450 00000" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-stone-600 mb-1">Password (min 6 chars)</label>
+              <input name="password" type="password" required minlength="6" placeholder="Create a strong password" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+            </div>
+            <button type="submit" ${busy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm disabled:opacity-60">
+              Create ${authSelectedRole === 'owner' ? 'Business Owner' : 'Tourist'} Account
+            </button>
+          </form>
+        </details>
 
         <p class="mt-5 text-center text-xs text-stone-600">
           Already registered?
@@ -262,6 +315,8 @@ export function renderBookingPage(): string {
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       <h1 class="font-display text-3xl sm:text-4xl font-semibold text-[#1A241E]">Complete Your Reservation</h1>
       <p class="text-sm text-stone-600 mt-1">Review dates, guest count, and confirm via Test Mode checkout.</p>
+
+      ${renderPortalCurrencyBar('Reservation Checkout')}
 
       ${
         draft.viaQr
@@ -369,8 +424,9 @@ export function renderBookingPage(): string {
           <div class="mt-4 text-xs uppercase tracking-wider text-[#6B4F3B] font-semibold">${escapeHtml(draft.listingType)} • ${escapeHtml(draft.location)}</div>
           <h3 class="font-display text-xl font-semibold mt-1">${escapeHtml(draft.listingTitle)}</h3>
           <div id="bk-price-summary" class="mt-5 pt-4 border-t border-stone-200 space-y-2 text-sm">
-            <div class="flex justify-between"><span class="text-stone-500">Base Rate</span><span class="font-mono">${formatCurrency(draft.unitPrice)}</span></div>
-            <div class="flex justify-between font-semibold text-base pt-2 border-t border-stone-100"><span>Estimated Total</span><span id="bk-total-display" class="font-mono text-[#1E5631]">${formatCurrency(draft.unitPrice * (isHomestay ? 2 : 2))}</span></div>
+            <div class="flex justify-between"><span class="text-stone-500">Base Rate</span><span class="font-mono tabular-nums">${formatCurrency(draft.unitPrice)}</span></div>
+            <div class="flex justify-between font-semibold text-base pt-2 border-t border-stone-100"><span>Estimated Total</span><span id="bk-total-display" class="font-mono tabular-nums text-[#1E5631]">${formatCurrency(draft.unitPrice * 2)}</span></div>
+            <div id="bk-inr-equiv" class="text-xs font-mono tabular-nums text-stone-500 text-right"></div>
           </div>
         </aside>
       </div>
@@ -528,19 +584,48 @@ export function renderWishlistPage(): string {
 }
 
 export function bindAuthAndBookingEvents(root: HTMLElement) {
-  // Role selector on Register
+  // Role selector & draft inputs on Register
+  root.querySelector('#reg-business-name')?.addEventListener('input', (e) => {
+    regBusinessDraft = (e.target as HTMLInputElement).value;
+  });
+  root.querySelector('#reg-phone')?.addEventListener('input', (e) => {
+    regPhoneDraft = (e.target as HTMLInputElement).value;
+  });
+
   root.querySelectorAll('[data-pick-role]').forEach((el) => {
     el.addEventListener('click', () => {
-      authSelectedRole = (el.getAttribute('data-pick-role') === 'owner' ? 'owner' : 'tourist');
+      authSelectedRole = el.getAttribute('data-pick-role') === 'owner' ? 'owner' : 'tourist';
+      appState.authError = null;
       notifyStore();
     });
   });
 
-  // Google Sign-In / Register
-  const doGoogleAuth = async (role: 'tourist' | 'owner') => {
+  // Google Sign-In / Register (standard reliable Firebase Google Auth by default; optional Workspace scopes)
+  const doGoogleAuth = async (role: 'tourist' | 'owner', isRegisterFlow: boolean) => {
+    if (appState.authBusy) return;
+    const wsCheckbox = root.querySelector(
+      isRegisterFlow ? '#reg-workspace-toggle' : '#login-workspace-toggle'
+    ) as HTMLInputElement | null;
+    const requestWorkspaceScopes = Boolean(wsCheckbox?.checked);
+
+    const extra = isRegisterFlow
+      ? {
+          businessName: regBusinessDraft.trim() || undefined,
+          phone: regPhoneDraft.trim() || undefined,
+        }
+      : undefined;
+
+    appState.authBusy = true;
+    appState.authError = null;
+    notifyStore();
+
     try {
-      const res = await signInWithGoogleWorkspace(role, true);
+      const res = await signInWithGoogleWorkspace(role, requestWorkspaceScopes, extra, {
+        forceRoleUpdate: isRegisterFlow,
+      });
       appState.user = res.profile;
+      appState.authBusy = false;
+      appState.authError = null;
       await refreshSignedInUserData();
       showToast(
         `Signed in as ${res.profile.displayName}${res.hasWorkspaceToken ? ' (Google Workspace connected)' : ''}`,
@@ -548,36 +633,47 @@ export function bindAuthAndBookingEvents(root: HTMLElement) {
       );
       navigate(res.profile.isAdmin ? 'admin-dashboard' : res.profile.role === 'owner' ? 'owner-dashboard' : 'tourist-dashboard');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Google Sign-In failed.', 'error');
+      const friendly = formatAuthErrorMessage(err);
+      appState.authBusy = false;
+      appState.authError = requestWorkspaceScopes
+        ? `${friendly} Tip: Try unchecking "Also authorize Google Workspace sync" to sign in directly.`
+        : friendly;
+      notifyStore();
+      showToast(friendly, 'error');
     }
   };
 
-  root.querySelector('#btn-google-login')?.addEventListener('click', () => doGoogleAuth('tourist'));
-  root.querySelector('#btn-google-register')?.addEventListener('click', () => doGoogleAuth(authSelectedRole));
+  root.querySelector('#btn-google-login')?.addEventListener('click', () => doGoogleAuth('tourist', false));
+  root.querySelector('#btn-google-register')?.addEventListener('click', () => doGoogleAuth(authSelectedRole, true));
 
   root.querySelector('#toggle-forgot-btn')?.addEventListener('click', () => {
     showForgotForm = !showForgotForm;
+    appState.authError = null;
     notifyStore();
   });
 
   const loginForm = root.querySelector('#email-login-form') as HTMLFormElement | null;
   loginForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (appState.authBusy) return;
     const fd = new FormData(loginForm);
+    appState.authBusy = true;
+    appState.authError = null;
+    notifyStore();
     try {
       const res = await loginWithEmail(String(fd.get('email') || ''), String(fd.get('password') || ''));
       appState.user = res.profile;
+      appState.authBusy = false;
+      appState.authError = null;
       await refreshSignedInUserData();
       showToast(`Welcome back, ${res.profile.displayName}!`, 'success');
       navigate(res.profile.isAdmin ? 'admin-dashboard' : res.profile.role === 'owner' ? 'owner-dashboard' : 'tourist-dashboard');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Login failed.';
-      showToast(
-        msg.includes('operation-not-allowed')
-          ? 'Email/Password sign-in is disabled in Firebase Console. Use "Sign in with Google" above or enable Email/Password in Firebase Auth.'
-          : msg,
-        'error'
-      );
+      const friendly = formatAuthErrorMessage(err);
+      appState.authBusy = false;
+      appState.authError = friendly;
+      notifyStore();
+      showToast(friendly, 'error');
     }
   });
 
@@ -589,16 +685,24 @@ export function bindAuthAndBookingEvents(root: HTMLElement) {
       await resetUserPassword(String(fd.get('email') || ''));
       showToast('Password reset link sent to your email address.', 'success');
       showForgotForm = false;
+      appState.authError = null;
       notifyStore();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not send reset email.', 'error');
+      const friendly = formatAuthErrorMessage(err);
+      appState.authError = friendly;
+      notifyStore();
+      showToast(friendly, 'error');
     }
   });
 
   const regForm = root.querySelector('#email-register-form') as HTMLFormElement | null;
   regForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (appState.authBusy) return;
     const fd = new FormData(regForm);
+    appState.authBusy = true;
+    appState.authError = null;
+    notifyStore();
     try {
       const res = await registerWithEmail({
         email: String(fd.get('email') || ''),
@@ -609,19 +713,21 @@ export function bindAuthAndBookingEvents(root: HTMLElement) {
         businessName: String(fd.get('businessName') || ''),
       });
       appState.user = res.profile;
+      appState.authBusy = false;
+      appState.authError = null;
       await refreshSignedInUserData();
       showToast(`Account created! Welcome, ${res.profile.displayName}.`, 'success');
       navigate(authSelectedRole === 'owner' ? 'owner-dashboard' : 'tourist-dashboard');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Registration failed.';
-      showToast(
-        msg.includes('operation-not-allowed')
-          ? 'Email/Password sign-up is not enabled in Firebase Console yet. Click "Continue with Google" above for instant sign-up.'
-          : msg,
-        'error'
-      );
+      const friendly = formatAuthErrorMessage(err);
+      appState.authBusy = false;
+      appState.authError = friendly;
+      notifyStore();
+      showToast(friendly, 'error');
     }
   });
+
+  bindCurrencyConverterEvents(root, () => openCurrencyConverterTab());
 
   // Live Booking Cost Calculation + Submission
   const checkoutForm = root.querySelector('#booking-checkout-form') as HTMLFormElement | null;
@@ -645,6 +751,13 @@ export function bindAuthAndBookingEvents(root: HTMLElement) {
       }
       const totalEl = root.querySelector('#bk-total-display');
       if (totalEl) totalEl.textContent = formatCurrency(subtotal);
+      const equivEl = root.querySelector('#bk-inr-equiv');
+      if (equivEl) {
+        const activeCode = getPortalDisplayCurrency();
+        const altCode = activeCode === 'INR' ? 'USD' : 'INR';
+        const altAmt = convertCurrency(subtotal, 'USD', altCode);
+        equivEl.textContent = `Local reference: ≈ ${formatCurrencyCode(altAmt, altCode)}`;
+      }
       return { checkIn, checkOut, guests, totalAmount: subtotal };
     };
 

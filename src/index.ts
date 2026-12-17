@@ -1,5 +1,8 @@
+import { loadLiveExchangeRates } from './services/currencyService.ts';
 import {
   ensureUserProfile,
+  formatAuthErrorMessage,
+  isExplicitAuthInFlight,
   logoutUser,
   subscribeAuthState,
   testFirestoreConnection,
@@ -348,7 +351,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const hasInstantQr = new URLSearchParams(initialSearch).has('instantBook');
   let instantResolved = hasInstantQr ? applyInstantBookingFromUrl(initialSearch) : false;
 
-  testFirestoreConnection().catch(() => {});
+  testFirestoreConnection()
+    .then((res) => {
+      appState.firestoreStatus = res.connected ? 'connected' : 'error';
+      appState.firestoreMessage = res.detail;
+      notifyStore();
+    })
+    .catch(() => {
+      appState.firestoreStatus = 'error';
+      appState.firestoreMessage = 'Unable to verify Cloud Firestore connection.';
+    });
+
+  loadLiveExchangeRates()
+    .then(() => notifyStore())
+    .catch(() => {});
+
   refreshPublicCatalog()
     .then(() => {
       if (hasInstantQr && !instantResolved) {
@@ -362,16 +379,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   subscribeAuthState(async (firebaseUser) => {
     appState.authReady = true;
+    if (isExplicitAuthInFlight()) {
+      return;
+    }
     if (firebaseUser) {
       try {
         appState.user = await ensureUserProfile(firebaseUser, 'tourist');
-      } catch {
-        appState.user = {
-          uid: firebaseUser.uid,
-          displayName: firebaseUser.displayName || 'Traveler',
-          email: firebaseUser.email || '',
-          role: 'tourist',
-        };
+        appState.authError = null;
+      } catch (err) {
+        appState.user = null;
+        appState.authError = formatAuthErrorMessage(err);
       }
     } else {
       appState.user = null;
