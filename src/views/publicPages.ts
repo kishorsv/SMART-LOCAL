@@ -34,6 +34,11 @@ import {
   showToast,
 } from '../utils/ui.ts';
 import {
+  bindAudioGuideEvents,
+  renderAudioGuideWidget,
+  teardownAudioGuide,
+} from './audioGuideWidget.ts';
+import {
   bindCurrencyConverterEvents,
   renderCurrencyConverterWidget,
   renderPortalCurrencyBar,
@@ -42,12 +47,13 @@ import {
   bindItineraryBuilderEvents,
   renderItineraryBuilderWidget,
 } from './itineraryWidget.ts';
-import { openCurrencyConverterTab } from './smartModules.ts';
+import { openAudioGuideTab, openCurrencyConverterTab } from './smartModules.ts';
 import type { PageRoute } from '../types.ts';
 
 let semanticScores: Record<string, number> = {};
 let semanticLoading = false;
 let showInlineConverter = false;
+let showInlineAudioGuide = false;
 
 function allLocations(): string[] {
   const set = new Set<string>();
@@ -587,10 +593,10 @@ export function renderHomePage(): string {
             <h3 class="font-display text-lg font-semibold mt-1 text-[#1A241E]">Interactive Map &amp; Routes</h3>
             <p class="text-xs text-stone-600 mt-1.5 leading-relaxed">Inspect every homestay and reserve on Google Maps with real driving routes and nearby dining.</p>
           </button>
-          <button data-nav="ai-studio" class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
-            <div class="text-xs font-semibold text-[#D97736]">Gemini AI</div>
-            <h3 class="font-display text-lg font-semibold mt-1 text-[#1A241E]">AI Concierge &amp; Studio</h3>
-            <p class="text-xs text-stone-600 mt-1.5 leading-relaxed">Live voice translation, grounded itineraries, audio guides, brochure analysis, and creative media.</p>
+          <button data-open-audio-guide="" class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
+            <div class="text-xs font-semibold text-[#D97736]">Voice Audio Guide</div>
+            <h3 class="font-display text-lg font-semibold mt-1 text-[#1A241E]">Artisan Workshop Guide</h3>
+            <p class="text-xs text-stone-600 mt-1.5 leading-relaxed">Hands-free spoken tours, craft stories, and Q&amp;A while exploring local workshops.</p>
           </button>
           <button data-open-currency-tool class="text-left card-lift bg-white rounded-2xl border border-stone-200 p-5">
             <div class="text-xs font-semibold text-[#1E5631]">Live FX Rates</div>
@@ -1151,16 +1157,31 @@ export function renderExperiencesPage(): string {
           <h1 class="font-display text-4xl font-semibold text-[#1A241E] mt-1">Cultural Experiences &amp; Local Businesses</h1>
           <p class="text-sm text-stone-600 mt-2 max-w-2xl">Support village potters, handloom weavers, farm-to-leaf kitchens, folk music circles, and ethical handicraft cooperatives directly.</p>
         </div>
-        <button
-          type="button"
-          data-toggle-inline-converter
-          class="px-4 py-2 rounded-xl border border-[#1E5631] text-[#1E5631] hover:bg-emerald-50 text-xs font-semibold transition-colors whitespace-nowrap"
-        >
-          ${showInlineConverter ? 'Hide Currency Converter' : 'Inline Currency Converter'}
-        </button>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            data-toggle-inline-audio-guide
+            class="px-4 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+          >
+            ${showInlineAudioGuide ? 'Hide Audio Guide' : 'Voice Audio Guide'}
+          </button>
+          <button
+            type="button"
+            data-toggle-inline-converter
+            class="px-4 py-2 rounded-xl border border-[#1E5631] text-[#1E5631] hover:bg-emerald-50 text-xs font-semibold transition-colors whitespace-nowrap"
+          >
+            ${showInlineConverter ? 'Hide Currency Converter' : 'Inline Currency Converter'}
+          </button>
+        </div>
       </div>
 
       ${renderPortalCurrencyBar('Artisan Workshops & Local Craft Shops')}
+
+      ${
+        showInlineAudioGuide
+          ? `<div class="mt-6">${renderAudioGuideWidget()}</div>`
+          : ''
+      }
 
       ${
         showInlineConverter
@@ -1205,11 +1226,12 @@ export function renderExperiencesPage(): string {
                 </h2>
                 <p class="text-sm text-stone-600 mt-2 line-clamp-2 flex-1">${escapeHtml(e.description)}</p>
                 <div class="mt-3 text-xs text-stone-500">Hours: ${escapeHtml(e.operatingHours)}</div>
-                <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between">
+                <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between gap-2">
                   <span class="font-mono text-lg font-semibold">${formatCurrency(e.pricing)}</span>
-                  <div class="flex gap-2">
-                    <button data-open-exp="${escapeHtml(e.id)}" class="px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-semibold">Details</button>
-                    <button data-book-exp="${escapeHtml(e.id)}" class="px-4 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-xs font-semibold">Book</button>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button data-open-audio-guide="${escapeHtml(e.id)}" title="Open voice-activated audio guide" class="px-2.5 py-2 rounded-xl border border-[#D97736]/45 text-[#B45B1F] hover:bg-amber-50 text-xs font-semibold">Audio Guide</button>
+                    <button data-open-exp="${escapeHtml(e.id)}" class="px-3 py-2 rounded-xl border border-stone-300 text-xs font-semibold">Details</button>
+                    <button data-book-exp="${escapeHtml(e.id)}" class="px-3.5 py-2 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white text-xs font-semibold">Book</button>
                   </div>
                 </div>
               </div>
@@ -1268,6 +1290,9 @@ export function renderBusinessDetailPage(): string {
           <div class="mt-6 flex flex-wrap gap-3">
             <button data-book-exp="${escapeHtml(e.id)}" class="px-6 py-3 rounded-xl bg-[#1E5631] hover:bg-[#143D22] text-white font-semibold text-sm">
               Book Cultural Session
+            </button>
+            <button data-open-audio-guide="${escapeHtml(e.id)}" class="px-5 py-3 rounded-xl bg-[#D97736] hover:bg-[#c36629] text-white text-sm font-semibold">
+              Launch Voice Audio Guide
             </button>
             <button data-convert-usd="${e.pricing}" class="px-5 py-3 rounded-xl border border-[#1E5631] text-[#1E5631] hover:bg-emerald-50 text-sm font-semibold">
               Convert Workshop Fee
@@ -1584,7 +1609,25 @@ export function renderLegalPage(kind: 'privacy' | 'terms'): string {
 
 export function bindPublicPageEvents(root: HTMLElement, onLaunchXr: () => void) {
   bindItineraryBuilderEvents(root);
+  bindAudioGuideEvents(root);
   bindCurrencyConverterEvents(root, () => openCurrencyConverterTab());
+
+  root.querySelectorAll('[data-toggle-inline-audio-guide]').forEach((el) => {
+    el.addEventListener('click', () => {
+      showInlineAudioGuide = !showInlineAudioGuide;
+      if (!showInlineAudioGuide) {
+        teardownAudioGuide();
+      }
+      notifyStore();
+    });
+  });
+
+  root.querySelectorAll('[data-open-audio-guide]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const workshopId = el.getAttribute('data-open-audio-guide') || undefined;
+      openAudioGuideTab(workshopId);
+    });
+  });
 
   root.querySelectorAll('[data-toggle-inline-converter]').forEach((el) => {
     el.addEventListener('click', () => {

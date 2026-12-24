@@ -828,6 +828,219 @@ async function startServer() {
     }
   });
 
+  // 6b. Voice-Activated Artisan Workshop Audio Guide (Script/Q&A + Gemini 3.8 TTS WAV)
+  app.post('/api/gemini/workshop-audio-guide', async (req, res) => {
+    try {
+      const {
+        workshop,
+        mode = 'overview',
+        question = '',
+        language = 'English',
+        voiceName = 'Kore',
+        includeAudio = true,
+      } = req.body as {
+        workshop?: {
+          id?: string;
+          businessName?: string;
+          category?: string;
+          location?: string;
+          address?: string;
+          description?: string;
+          operatingHours?: string;
+          pricing?: number;
+        };
+        mode?: 'overview' | 'craft-story' | 'technique' | 'etiquette' | 'qa';
+        question?: string;
+        language?: string;
+        voiceName?: string;
+        includeAudio?: boolean;
+      };
+
+      if (!workshop?.businessName) {
+        return res.status(400).json({ error: 'workshop details with businessName are required.' });
+      }
+
+      const safeLang = String(language || 'English').slice(0, 40);
+      const allowedVoices = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr'];
+      const safeVoice = allowedVoices.includes(voiceName) ? voiceName : 'Kore';
+      const langLocaleMap: Record<string, string> = {
+        English: 'en-US',
+        Spanish: 'es-ES',
+        French: 'fr-FR',
+        German: 'de-DE',
+        Japanese: 'ja-JP',
+        Hindi: 'hi-IN',
+        Tamil: 'ta-IN',
+        Malayalam: 'ml-IN',
+      };
+      const speechLocale = langLocaleMap[safeLang] || 'en-US';
+
+      const chapterInstructions: Record<string, string> = {
+        overview:
+          'Deliver a warm, atmospheric welcome audio-guide stop introducing this workshop, what the visitor sees and smells upon arriving, and what makes it special for the local community.',
+        'craft-story':
+          'Tell the living heritage story behind this craft or culinary tradition in this region, honoring multi-generational artisans and how community tourism sustains it.',
+        technique:
+          'Walk the visitor step-by-step through the materials, tools, rhythm, and artisan techniques they can observe or try hands-on at this workshop.',
+        etiquette:
+          'Give practical, respectful visitor guidance: photography etiquette, asking before touching work-in-progress, fair pricing/direct buying tips, tipping norms, and workshop timing.',
+        qa: `Answer the tourist's spoken question directly, warmly, and concisely as if standing beside them in the workshop. Question: "${String(question || 'What should I notice first here?').slice(0, 600)}"`,
+      };
+
+      const targetWords = mode === 'qa' ? '60 to 100 words' : '95 to 145 words';
+      const workshopContext = [
+        `Workshop: ${String(workshop.businessName).slice(0, 140)}`,
+        `Category: ${String(workshop.category || 'Cultural Workshop').slice(0, 60)}`,
+        `Location: ${String(workshop.location || '').slice(0, 100)}`,
+        workshop.address ? `Address: ${String(workshop.address).slice(0, 160)}` : '',
+        `Description: ${String(workshop.description || '').slice(0, 600)}`,
+        workshop.operatingHours ? `Hours: ${String(workshop.operatingHours).slice(0, 100)}` : '',
+        typeof workshop.pricing === 'number' ? `Typical fee: $${workshop.pricing} USD per guest` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const promptText = [
+        `Create a spoken audio-guide narration in ${safeLang} for a tourist physically visiting this local artisan workshop.`,
+        chapterInstructions[mode] || chapterInstructions.overview,
+        `Keep the spoken script natural for listening aloud (${targetWords}), with no markdown, no bullet characters, no stage directions, and no emojis.`,
+        'Also include 3 crisp highlight takeaways and 3 short natural voice follow-up questions the tourist can ask aloud next.',
+        'Workshop details:',
+        workshopContext,
+      ].join('\n\n');
+
+      const guideSchema = {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Short chapter title (3-6 words).' },
+          script: { type: 'string', description: 'Plain spoken narration with zero markdown.' },
+          highlights: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '3 concise listener takeaways.',
+          },
+          followUpPrompts: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '3 short spoken questions the tourist could ask next.',
+          },
+        },
+        required: ['title', 'script', 'highlights', 'followUpPrompts'],
+      };
+
+      const candidateModels =
+        Date.now() < hydrogenOverloadUntil
+          ? ['gemini-3.5-flash-lite', 'gemini-helium']
+          : ['gemini-helium', 'gemini-3.5-flash-lite'];
+
+      let scriptData: {
+        title: string;
+        script: string;
+        highlights: string[];
+        followUpPrompts: string[];
+      } | null = null;
+      let textModel = candidateModels[0];
+      let lastTextErr: unknown = null;
+
+      for (const candidate of candidateModels) {
+        try {
+          textModel = candidate;
+          const interaction = await getAi().interactions.create({
+            model: candidate,
+            input: promptText,
+            system_instruction:
+              'You are a knowledgeable, warm, museum-quality local audio guide specializing in South Indian village crafts, eco-tourism, traditional kitchens, and folk arts. Write crisp, vivid spoken narration.',
+            generation_config: {
+              thinking_level: candidate === 'gemini-3.5-flash-lite' ? 'minimal' : 'low',
+            },
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: guideSchema,
+            },
+            store: false,
+          });
+          const raw = interaction.output_text?.trim();
+          if (raw) {
+            scriptData = JSON.parse(raw);
+            break;
+          }
+        } catch (err) {
+          lastTextErr = err;
+        }
+      }
+
+      if (!scriptData?.script) {
+        throw lastTextErr || new Error('Gemini did not return an audio guide narration script.');
+      }
+
+      let audioBase64: string | null = null;
+      let audioMimeType = 'audio/wav';
+      let ttsModel: string | null = null;
+      let audioError: string | null = null;
+
+      if (includeAudio) {
+        try {
+          ttsModel = 'gemini-3.8-flash-lite-tts';
+          const ttsInteraction = await getBetaAi().interactions.create({
+            model: ttsModel,
+            input: [
+              {
+                type: 'text',
+                text: scriptData.script.slice(0, 2600),
+                annotations: [
+                  {
+                    type: 'speech_metadata',
+                    style: 'Warm, calm, articulate cultural audio guide narrator',
+                  },
+                ],
+              },
+            ],
+            response_format: { type: 'audio' },
+            generation_config: {
+              speech_config: [
+                {
+                  language: speechLocale,
+                  voice: safeVoice,
+                },
+              ],
+            },
+            store: false,
+          });
+          if (ttsInteraction.output_audio?.data) {
+            audioBase64 = ttsInteraction.output_audio.data;
+            audioMimeType = ttsInteraction.output_audio.mime_type || 'audio/wav';
+          } else {
+            audioError = 'TTS model returned empty audio; browser voice playback is ready instead.';
+          }
+        } catch (ttsErr) {
+          const formatted = formatApiError(ttsErr);
+          audioError = formatted.message;
+        }
+      }
+
+      res.json({
+        textModel,
+        ttsModel,
+        mode,
+        language: safeLang,
+        voiceName: safeVoice,
+        title: scriptData.title,
+        script: scriptData.script,
+        highlights: Array.isArray(scriptData.highlights) ? scriptData.highlights.slice(0, 4) : [],
+        followUpPrompts: Array.isArray(scriptData.followUpPrompts)
+          ? scriptData.followUpPrompts.slice(0, 4)
+          : [],
+        audioBase64,
+        audioMimeType,
+        audioError,
+      });
+    } catch (err) {
+      const { status, message } = formatApiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
   // 7. Audio Transcription (Static via gemini-3.5-transcribe)
   app.post('/api/gemini/transcribe', async (req, res) => {
     try {

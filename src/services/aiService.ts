@@ -122,6 +122,43 @@ export async function generateSpeechAudio(params: {
   return postJson<{ model: string; mimeType: string; audioBase64: string }>('/api/gemini/tts', params);
 }
 
+export type WorkshopAudioGuideMode = 'overview' | 'craft-story' | 'technique' | 'etiquette' | 'qa';
+
+export interface WorkshopAudioGuideResponse {
+  textModel: string;
+  ttsModel: string | null;
+  mode: WorkshopAudioGuideMode;
+  language: string;
+  voiceName: string;
+  title: string;
+  script: string;
+  highlights: string[];
+  followUpPrompts: string[];
+  audioBase64: string | null;
+  audioMimeType: string;
+  audioError: string | null;
+}
+
+export async function requestWorkshopAudioGuide(params: {
+  workshop: {
+    id: string;
+    businessName: string;
+    category: string;
+    location: string;
+    address?: string;
+    description: string;
+    operatingHours?: string;
+    pricing?: number;
+  };
+  mode: WorkshopAudioGuideMode;
+  question?: string;
+  language?: string;
+  voiceName?: string;
+  includeAudio?: boolean;
+}) {
+  return postJson<WorkshopAudioGuideResponse>('/api/gemini/workshop-audio-guide', params);
+}
+
 export async function transcribeAudioClip(audioBase64: string, mimeType: string) {
   return postJson<{ model: string; transcript: string }>('/api/gemini/transcribe', {
     audioBase64,

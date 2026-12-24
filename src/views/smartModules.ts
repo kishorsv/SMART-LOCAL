@@ -52,6 +52,12 @@ import {
   showToast,
 } from '../utils/ui.ts';
 import {
+  bindAudioGuideEvents,
+  renderAudioGuideWidget,
+  selectAudioGuideWorkshop,
+  teardownAudioGuide,
+} from './audioGuideWidget.ts';
+import {
   bindCurrencyConverterEvents,
   prefillCurrencyConverterFromUsd,
   renderCurrencyConverterWidget,
@@ -62,7 +68,7 @@ import {
 } from './itineraryWidget.ts';
 
 // Module-level interactive state for AI Studio & Map Explorer
-let activeAiTab: 'itinerary' | 'currency' | 'chat' | 'voice' | 'analyze' | 'media' | 'worlds' =
+let activeAiTab: 'itinerary' | 'audio-guide' | 'currency' | 'chat' | 'voice' | 'analyze' | 'media' | 'worlds' =
   'itinerary';
 
 export function openCurrencyConverterTab(usdAmount?: number) {
@@ -70,6 +76,14 @@ export function openCurrencyConverterTab(usdAmount?: number) {
     prefillCurrencyConverterFromUsd(usdAmount, 'INR');
   }
   activeAiTab = 'currency';
+  navigate('ai-studio');
+}
+
+export function openAudioGuideTab(workshopId?: string) {
+  if (workshopId) {
+    selectAudioGuideWorkshop(workshopId);
+  }
+  activeAiTab = 'audio-guide';
   navigate('ai-studio');
 }
 let chatHistory: Array<{ role: 'user' | 'model'; text: string; model?: string }> = [
@@ -95,6 +109,7 @@ let deepResearchTimer: number | null = null;
 let deepResearchState: { id?: string; status: string; report?: string } = { status: 'idle' };
 
 export function teardownSmartModules() {
+  teardownAudioGuide();
   if (activeMapController) {
     activeMapController.destroy();
     activeMapController = null;
@@ -260,6 +275,7 @@ export function renderMapExplorerPage(): string {
 export function renderAiStudioPage(): string {
   const tabs: Array<{ id: typeof activeAiTab; label: string }> = [
     { id: 'itinerary', label: 'Trip Itinerary Builder' },
+    { id: 'audio-guide', label: 'Workshop Audio Guide' },
     { id: 'currency', label: 'Currency Converter' },
     { id: 'chat', label: 'Concierge & Search' },
     { id: 'voice', label: 'Live Voice, Translate & TTS' },
@@ -294,9 +310,11 @@ export function renderAiStudioPage(): string {
         ${
           activeAiTab === 'itinerary'
             ? renderItineraryBuilderWidget()
-            : activeAiTab === 'currency'
-              ? renderCurrencyConverterWidget()
-              : activeAiTab === 'chat'
+            : activeAiTab === 'audio-guide'
+              ? renderAudioGuideWidget()
+              : activeAiTab === 'currency'
+                ? renderCurrencyConverterWidget()
+                : activeAiTab === 'chat'
               ? `
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div class="lg:col-span-2 bg-white rounded-3xl border border-stone-200 p-5 flex flex-col h-[520px]">
@@ -750,6 +768,7 @@ export function bindSmartModuleEvents(root: HTMLElement) {
 
   // 2. AI Studio Tabs & Actions
   bindItineraryBuilderEvents(root);
+  bindAudioGuideEvents(root);
   bindCurrencyConverterEvents(root);
 
   root.querySelectorAll('[data-ai-tab]').forEach((el) => {
