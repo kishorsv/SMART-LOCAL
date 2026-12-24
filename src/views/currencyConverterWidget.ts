@@ -1,11 +1,15 @@
 import {
+  clearOfflineRatesCache,
   convertCurrency,
   currencyState,
+  formatCacheAge,
   formatCurrencyCode,
   getCurrencyMeta,
   getExchangeRateRatio,
+  getOfflineCachedCurrencyCount,
   getPortalDisplayCurrency,
   loadLiveExchangeRates,
+  saveRatesSnapshotOffline,
   setPortalDisplayCurrency,
   TOURIST_CURRENCIES,
 } from '../services/currencyService.ts';
@@ -46,6 +50,13 @@ export function renderPortalCurrencyBar(contextLabel = 'Homestays & Artisan Work
   const activeCode = getPortalDisplayCurrency();
   const inrPerUsd = getExchangeRateRatio('USD', 'INR');
   const activePerUsd = getExchangeRateRatio('USD', activeCode);
+  const offlineLabel = !currencyState.isOnline
+    ? currencyState.hasOfflineCopy
+      ? `Offline · Cached ${formatCacheAge(currencyState.savedAtMs || currencyState.fetchedAtMs)}`
+      : 'Offline · Reference rates'
+    : currencyState.hasOfflineCopy
+      ? `Offline ready · ${formatCacheAge(currencyState.savedAtMs || currencyState.fetchedAtMs)}`
+      : 'Live rates';
 
   return `
     <div class="mt-6 bg-white rounded-2xl border border-stone-200 px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
@@ -56,6 +67,10 @@ export function renderPortalCurrencyBar(contextLabel = 'Homestays & Artisan Work
         <span aria-hidden="true" class="text-stone-300">·</span>
         <span class="font-mono tabular-nums text-[#1E5631] font-medium">
           1 USD = ₹${inrPerUsd.toFixed(2)} INR${activeCode !== 'USD' && activeCode !== 'INR' ? ` · 1 USD = ${activePerUsd.toFixed(2)} ${escapeHtml(activeCode)}` : ''}
+        </span>
+        <span aria-hidden="true" class="text-stone-300">·</span>
+        <span class="${!currencyState.isOnline ? 'text-amber-800 font-medium' : 'text-stone-500'}">
+          ${escapeHtml(offlineLabel)}
         </span>
       </div>
       <div class="flex flex-wrap items-center gap-2.5">
@@ -124,27 +139,41 @@ export function renderCurrencyConverterWidget(): string {
 
   const updatedLabel = currencyState.updatedAtUtc
     ? currencyState.updatedAtUtc.replace(' GMT', ' UTC')
-    : 'Syncing latest rates...';
+    : 'Using built-in baseline rates';
+  const cacheAgeLabel = currencyState.hasOfflineCopy
+    ? formatCacheAge(currencyState.savedAtMs || currencyState.fetchedAtMs)
+    : 'Not saved yet';
+  const cachedCount = getOfflineCachedCurrencyCount();
+
+  const sourceHeadline = !currencyState.isOnline
+    ? currencyState.hasOfflineCopy
+      ? 'Offline Mode · Saved Rates Active'
+      : 'Offline Mode · Baseline Rates'
+    : currencyState.live
+      ? 'Live Market Feed'
+      : currencyState.source === 'cache'
+        ? 'Cached Market Rates'
+        : 'Reference Rates';
 
   return `
     <div class="bg-white rounded-3xl border border-stone-200 p-6 sm:p-8 shadow-xs">
       <div class="flex flex-wrap items-start justify-between gap-4 pb-6 border-b border-stone-200/80">
         <div>
           <p class="text-xs font-semibold uppercase tracking-[0.14em] text-[#6B4F3B]">
-            Real-Time Tourist Exchange Tool
+            Real-Time &amp; Offline Tourist Exchange Tool
           </p>
           <h2 class="font-display text-2xl sm:text-3xl font-semibold text-[#1A241E] mt-1">
             Local Artisan &amp; Homestay Currency Converter
           </h2>
           <p class="text-sm text-stone-600 mt-1.5 max-w-2xl leading-relaxed">
-            Convert local Indian Rupee (<span class="font-mono">INR</span>) craft prices, studio fees, and homestay tariffs to your home currency at live market exchange rates.
+            Convert local Indian Rupee (<span class="font-mono">INR</span>) craft prices, studio fees, and homestay tariffs anytime—even at hillside workshops without active internet.
           </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
           <div class="text-right text-xs text-stone-500">
             <div class="font-medium text-[#1A241E]">
-              ${currencyState.live ? 'Live Market Feed' : 'Reference Rates'} · ${escapeHtml(currencyState.provider)}
+              ${escapeHtml(sourceHeadline)} · ${escapeHtml(currencyState.provider)}
             </div>
             <div class="font-mono tabular-nums text-[11px] text-stone-500 mt-0.5">
               ${escapeHtml(updatedLabel)}
@@ -153,20 +182,71 @@ export function renderCurrencyConverterWidget(): string {
           <button
             id="cc-refresh-btn"
             type="button"
-            ${currencyState.loading ? 'disabled' : ''}
+            ${currencyState.loading || !currencyState.isOnline ? 'disabled' : ''}
+            title="${!currencyState.isOnline ? 'Reconnect to refresh live rates' : 'Fetch latest live exchange rates'}"
             class="px-3.5 py-2 rounded-xl border border-stone-300 hover:border-[#1E5631] text-xs font-semibold text-[#1A241E] transition-colors disabled:opacity-50 whitespace-nowrap"
           >
-            ${currencyState.loading ? 'Refreshing...' : 'Refresh Rates'}
+            ${currencyState.loading ? 'Refreshing...' : !currencyState.isOnline ? 'Offline' : 'Refresh Rates'}
+          </button>
+        </div>
+      </div>
+
+      <!-- Offline Cache Status & Controls -->
+      <div class="mt-4 rounded-2xl bg-[#F8FAF7] border border-stone-200/85 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-stone-600">
+          <span class="font-semibold ${!currencyState.isOnline ? 'text-amber-800' : currencyState.hasOfflineCopy ? 'text-[#1E5631]' : 'text-[#1A241E]'}">
+            ${
+              !currencyState.isOnline
+                ? 'No internet connection'
+                : currencyState.hasOfflineCopy
+                  ? 'Offline copy ready'
+                  : 'Cache not saved yet'
+            }
+          </span>
+          <span aria-hidden="true" class="text-stone-300">·</span>
+          <span class="font-mono tabular-nums">${cachedCount} currencies</span>
+          <span aria-hidden="true" class="text-stone-300">·</span>
+          <span>Saved ${escapeHtml(cacheAgeLabel)}</span>
+          <span aria-hidden="true" class="text-stone-300">·</span>
+          <span>${escapeHtml(currencyState.storageBackend)}</span>
+          ${
+            currencyState.isStale && currencyState.hasOfflineCopy
+              ? `<span aria-hidden="true" class="text-stone-300">·</span><span class="text-amber-800 font-medium">Older than 7 days — refresh when online</span>`
+              : ''
+          }
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            id="cc-save-offline-btn"
+            type="button"
+            class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 hover:border-[#1E5631] text-[#1A241E] font-semibold transition-colors whitespace-nowrap"
+          >
+            Save for Offline
+          </button>
+          <button
+            id="cc-clear-cache-btn"
+            type="button"
+            class="px-3 py-1.5 rounded-lg text-stone-500 hover:text-rose-700 hover:bg-rose-50 font-medium transition-colors whitespace-nowrap"
+          >
+            Clear Cache
           </button>
         </div>
       </div>
 
       ${
-        currencyState.error
-          ? `<div class="mt-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs text-amber-900">
-              Live rate refresh warning: ${escapeHtml(currencyState.error)}. Showing cached exchange rates.
+        !currencyState.isOnline
+          ? `<div class="mt-3 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs text-amber-900">
+              You are currently offline. Workshop and homestay prices continue converting using ${
+                currencyState.hasOfflineCopy
+                  ? `your cached rates saved ${escapeHtml(cacheAgeLabel)}`
+                  : 'built-in reference exchange rates'
+              }, and will auto-sync once you reconnect.
             </div>`
-          : ''
+          : currencyState.error
+            ? `<div class="mt-3 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs text-amber-900">
+                ${escapeHtml(currencyState.error)}
+              </div>`
+            : ''
       }
 
       <div class="mt-7 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -454,13 +534,39 @@ export function bindCurrencyConverterEvents(root: HTMLElement, onOpenFullTool?: 
   });
 
   root.querySelector('#cc-refresh-btn')?.addEventListener('click', async () => {
+    if (!currencyState.isOnline) {
+      showToast('You are offline — using saved exchange rates.', 'info');
+      return;
+    }
     notifyStore();
     await loadLiveExchangeRates(true);
     showToast(
       currencyState.live
-        ? `Live rates refreshed (${currencyState.provider}).`
-        : 'Showing fallback exchange rates.',
+        ? `Live rates refreshed & saved offline (${currencyState.provider}).`
+        : 'Showing saved exchange rates.',
       currencyState.live ? 'success' : 'info'
+    );
+    notifyStore();
+  });
+
+  root.querySelector('#cc-save-offline-btn')?.addEventListener('click', async () => {
+    const res = await saveRatesSnapshotOffline();
+    showToast(
+      res.ok
+        ? `Saved ${getOfflineCachedCurrencyCount()} currency rates offline (${res.storage}).`
+        : 'Could not save rates offline — browser storage may be restricted.',
+      res.ok ? 'success' : 'error'
+    );
+    notifyStore();
+  });
+
+  root.querySelector('#cc-clear-cache-btn')?.addEventListener('click', async () => {
+    await clearOfflineRatesCache();
+    showToast(
+      currencyState.isOnline
+        ? 'Offline rate cache cleared and reloaded.'
+        : 'Offline cache cleared. Showing built-in reference rates.',
+      'info'
     );
     notifyStore();
   });

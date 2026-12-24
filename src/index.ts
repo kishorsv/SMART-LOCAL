@@ -1,4 +1,7 @@
-import { loadLiveExchangeRates } from './services/currencyService.ts';
+import {
+  initCurrencyOfflineSync,
+  loadLiveExchangeRates,
+} from './services/currencyService.ts';
 import {
   ensureUserProfile,
   formatAuthErrorMessage,
@@ -362,6 +365,7 @@ document.addEventListener('DOMContentLoaded', () => {
       appState.firestoreMessage = 'Unable to verify Cloud Firestore connection.';
     });
 
+  initCurrencyOfflineSync(() => notifyStore());
   loadLiveExchangeRates()
     .then(() => notifyStore())
     .catch(() => {});

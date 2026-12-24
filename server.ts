@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -118,7 +119,40 @@ async function startServer() {
     live: boolean;
   }
 
-  let cachedCurrencyRates: CachedRatesPayload | null = null;
+  const FX_CACHE_DIR = path.join(__dirname, '.fx_cache');
+  const FX_CACHE_FILE = path.join(FX_CACHE_DIR, 'rates.json');
+
+  function loadPersistedFxRates(): CachedRatesPayload | null {
+    try {
+      if (!fs.existsSync(FX_CACHE_FILE)) return null;
+      const raw = fs.readFileSync(FX_CACHE_FILE, 'utf-8');
+      const parsed = JSON.parse(raw) as Partial<CachedRatesPayload>;
+      if (parsed?.rates && typeof parsed.rates.INR === 'number' && parsed.rates.INR > 0) {
+        return {
+          base: parsed.base || 'USD',
+          rates: { ...parsed.rates, USD: 1 },
+          provider: parsed.provider || 'Saved Server FX Cache',
+          updatedAtUtc: parsed.updatedAtUtc || new Date().toUTCString(),
+          fetchedAtMs: typeof parsed.fetchedAtMs === 'number' ? parsed.fetchedAtMs : Date.now(),
+          live: Boolean(parsed.live),
+        };
+      }
+    } catch {
+      // Ignore corrupt or inaccessible cache file
+    }
+    return null;
+  }
+
+  function savePersistedFxRates(payload: CachedRatesPayload): void {
+    try {
+      fs.mkdirSync(FX_CACHE_DIR, { recursive: true });
+      fs.writeFileSync(FX_CACHE_FILE, JSON.stringify(payload), 'utf-8');
+    } catch {
+      // Ignore read-only filesystem or disk errors
+    }
+  }
+
+  let cachedCurrencyRates: CachedRatesPayload | null = loadPersistedFxRates();
   const CURRENCY_CACHE_TTL_MS = 10 * 60 * 1000;
   const FALLBACK_USD_RATES: Record<string, number> = {
     USD: 1,
@@ -216,13 +250,28 @@ async function startServer() {
       Date.now() - cachedCurrencyRates.fetchedAtMs < CURRENCY_CACHE_TTL_MS;
 
     if (!forceRefresh && cacheValid && cachedCurrencyRates) {
+      res.setHeader('X-FX-Cache-Status', 'HIT');
+      res.setHeader('Cache-Control', 'public, max-age=600, stale-while-revalidate=86400');
       return res.json(cachedCurrencyRates);
     }
 
     const payload = await fetchLiveUsdRates();
-    if (payload.live || !cachedCurrencyRates) {
+    if (payload.live) {
       cachedCurrencyRates = payload;
+      savePersistedFxRates(payload);
+      res.setHeader('X-FX-Cache-Status', 'MISS-LIVE');
+    } else if (cachedCurrencyRates) {
+      res.setHeader('X-FX-Cache-Status', 'STALE-FALLBACK');
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=86400');
+      return res.json({
+        ...cachedCurrencyRates,
+        live: false,
+      });
+    } else {
+      cachedCurrencyRates = payload;
+      res.setHeader('X-FX-Cache-Status', 'BASELINE');
     }
+    res.setHeader('Cache-Control', 'public, max-age=600, stale-while-revalidate=86400');
     res.json(payload);
   });
 
